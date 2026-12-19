@@ -1,7 +1,13 @@
 # Loom Orchestrator 架构设计
 
-> 文内版本 **v1.7**（2026-12-19）。
-> 文档定位：Token 工厂与 Agent 工厂的任务调度和编排器设计基线。本文消费 Tachy 数据层标准和 Warp 执行容器合同，不重新定义数据身份或节点隔离。
+## Console CLI 与联合预检
+
+Console 和 `tachyctl` 只能消费 Loom 的版本化控制 API 与只读能力快照，不能把 Loom 的参考服务健康状态误报为生产调度能力。Loom 的能力快照至少区分硬约束过滤、Warp Factor、运行时动态性能窗口、运行纪元、fencing、幂等和 Completion 账本。当前服务入口可以提供这些能力的只读摘要，其中动态性能窗口、分布式共识和真实 Provider 仍然明确标为未接入。
+
+联合预检由 Console 聚合，Loom 只负责提供本组件事实。预检失败或能力事实陈旧时，Console 和 `tachyctl` 必须阻止性能比较，不能通过调整 Warp Factor 绕过安全、权限、租户、版本、纪元、fencing 或 Completion 闸门。
+
+> 文内版本 **v1.9**（2026-12-19）。
+> 文档定位：Token 工厂与 Agent 工厂的任务调度和编排器设计基线。本文消费 Tachy 数据层标准和 Warp 执行容器契约，不重新定义数据身份或节点隔离。
 
 ## 0. 命名语义与 Warp 对象
 
@@ -24,7 +30,7 @@ Loom 负责生成和记录 Warp Factor，Warp Runtime 只执行已经通过权�
 
 ## 1. 场景定义
 
-跨仓推理与数据合同的统一边界见生态权威文档 `tachy-ecosystem/docs/CONTRACT_REFERENCE_AND_PLAN_BUNDLE_BRIDGE.md`。Loom 的 `inference_plan_ref` 与 `backend_variant_ref` 只引用部署级 `InferPlan` 和 `BackendVariant`，不引用 TachyInfer 的 `IncrementalPlan` 参考执行器切片。数据执行仍沿 `DataDemand → LogicalPlan → PlanBundle → TransferRequest → Completion` 链路进行。
+跨仓推理与数据契约的统一边界见生态权威文档 `tachy-ecosystem/docs/CONTRACT_REFERENCE_AND_PLAN_BUNDLE_BRIDGE.md`。Loom 的 `inference_plan_ref` 与 `backend_variant_ref` 只引用部署级 `InferPlan` 和 `BackendVariant`，不引用 TachyInfer 的 `IncrementalPlan` 参考执行器切片。数据执行仍沿 `DataDemand → LogicalPlan → PlanBundle → TransferRequest → Completion` 链路进行。
 
 ### 1.1 Token 工厂
 
@@ -59,7 +65,7 @@ Agent 工厂必须允许运行在等待工具、计时器或人工确认期间�
 | Continuation | 可序列化恢复位置 | Run Journal 与状态引用 |
 | ToolRun | 一次受控工具调用及副作用 | ToolRun 事件史 |
 | UsageRecord | 资源、质量、有效产出和副作用的异步账 | Factory 旁路 |
-| Warp Bubble | 一次隔离的执行空间 | Loom 发放合同，Warp 节点执行 |
+| Warp Bubble | 一次隔离的执行空间 | Loom 发放契约，Warp 节点执行 |
 | Warp Capsule | 续体和状态引用的可迁移封装 | Loom 生成，Warp 绑定 |
 | Warp Factor | 候选动作的质量有效产出收益估计 | Loom 调度派生指标 |
 
@@ -135,7 +141,7 @@ Proposed → Reserved → Binding → Running
 
 ### 4.1 请求级与模型级分开
 
-ModelInstance 管理权重、引擎、并行布局和 HBM 驻留。InferenceRun 管理一次请求、会话、采样修订、KV 引用和 SLO。模型实例可以长期驻留，运行可以在模型实例之间排队、迁移或恢复。模型、采样、布局或质量合同不兼容时不得静默迁移。
+ModelInstance 管理权重、引擎、并行布局和 HBM 驻留。InferenceRun 管理一次请求、会话、采样修订、KV 引用和 SLO。模型实例可以长期驻留，运行可以在模型实例之间排队、迁移或恢复。模型、采样、布局或质量契约不兼容时不得静默迁移。
 
 ### 4.2 Prefill 与 Decode
 
@@ -261,7 +267,7 @@ ExportRunFacts(run_id, format_version)
 | ArtifactProvider | 制品和签名验证 | 运行权限 |
 | StateProvider | DataObjectRef、DataDemand、Completion | 第二套数据权威 |
 
-InferenceProvider 通过 TachyInfer Adapter Registry 接入具体推理框架。vLLM、SGLang、TensorRT-LLM、TGI 和 DeepSpeed-FastGen 都属于 Provider 内部执行能力。它们负责局部模型执行、批处理、采样和 KV 管理，不取得 Loom 的 Run、Quantum、租约、公平和 fencing 权威。TachyInfer 负责将模型图、状态合同、布局和后端证据编译成不可变 `InferPlan`，Warp 负责在节点上验证并执行该计划。
+InferenceProvider 通过 TachyInfer Adapter Registry 接入具体推理框架。vLLM、SGLang、TensorRT-LLM、TGI 和 DeepSpeed-FastGen 都属于 Provider 内部执行能力。它们负责局部模型执行、批处理、采样和 KV 管理，不取得 Loom 的 Run、Quantum、租约、公平和 fencing 权威。TachyInfer 负责将模型图、状态契约、布局和后端证据编译成不可变 `InferPlan`，Warp 负责在节点上验证并执行该计划。
 
 大模型可以参与候选动作生成、等待区间预测、运行价值估计、异常解释和人工确认摘要。它不能单独授予能力、修改配额、改变网络出口、批准不确定副作用或绕过硬约束。模型提出的动作必须经过 Loom 的确定性策略和能力验证。
 
@@ -448,6 +454,8 @@ v0.7 增加了 `loom-core` 本机 Rust 参考实现。它覆盖确定性内存 C
 
 ## 12. 服务化与集群运维边界
 
+服务端口遵循生态 `SERVICE_PORTS.md`，Loom 默认使用 `7312`。
+
 `loom-core` 目前是确定性单进程库。要成为真实 Loom HTTP 服务，需要在库外增加无状态 HTTP/gRPC 接入层、持久化事件日志、Cell/Factory 状态存储、租约续期、身份认证、请求幂等、事件投影和故障恢复。接入层不能把 HTTP 请求处理线程放进 Token 或 Decode 热路径。
 
 Console 通过 Loom Control API 管理 Cluster、Cell、Factory、Run、Quantum、Lease、Drain、Migrate、Pause、Resume 和 Replay。节点事实来自 Cluster Registry，Loom 只消费带版本、环境纪元和有效期的能力快照。Loom 不直接执行 Docker、Podman、节点 Shell 或 GPU 操作，Warp Node Control API 和 NodeAgent 承担执行边界。
@@ -468,12 +476,25 @@ POST /v1/replays
 
 每个写请求都必须验证主体、租户、`expected_version`、`idempotency_key`、`expires_at`、`run_epoch`、环境纪元和策略版本。服务崩溃后通过事件重放恢复状态，重复请求返回原始决定，旧 epoch 永远不能产生新权威事实。
 
+
+## TachyAware 语义路由接缝
+
+Loom 是 `RouteScope` 的签发方和阶段级候选范围权威。它可以在阶段边界把租户、RunEpoch、Quantum、候选端点、回退路径、预算、策略版本、环境纪元和有效期写入签名的 `RouteScope`，再让 TachyAware 在热路径中执行端点选择。TachyAware 不取得 Loom 的 Run、Quantum、租约、公平或 fencing 权威。
+
+Loom 不逐 Token 重新做全局调度，也不重建 Data Layer 的驻留索引。它消费 TachyAware 的 `RouteDecision`、路由拒绝和异步性能证据，在安全点根据动态反馈进行阶段级重排、排空、迁移或回退。任何 `DataPerformanceCommitment`、KV 命中、队列指标和 Warp Factor 都只能在安全硬门通过后参与排序。
+
+TachyAware 失联时，已签发且仍在有效期内的 RouteScope 可以按 Warp 的本地硬门继续激活，新的路由范围不得凭旧投影扩大权限。
+
+- v1.9（2026-12-19）：接入 `tachy-aware` 参考实现边界，固定 Loom 签发 RouteScope、TachyAware 热路径选择、Warp 激活重验证和 Data Layer Completion 权威的分工。
+
 ## 更改记录
 
-- v1.7（2026-12-19）：同步 `schedule-decision.v0.5.json` 的类型化 pattern，推理计划只能使用 `tachy-infer:infer-plan`，后端变体只能使用 `tachy-infer:backend-variant`，并把 v0.5 定为新合同入口。
+- v1.8（2026-12-19）：新增 `/v1/capabilities` 只读能力事实，供 Console 联合预检消费，明确动态性能窗口和真实 Provider 仍未接入。
+
+- v1.7（2026-12-19）：同步 `schedule-decision.v0.5.json` 的类型化 pattern，推理计划只能使用 `tachy-infer:infer-plan`，后端变体只能使用 `tachy-infer:backend-variant`，并把 v0.5 定为新契约入口。
 - v1.4（2026-12-19）：链接执行引用规范校验实现，明确 `tachy-infer:infer-plan` 与 `tachy-infer:backend-variant` 的属主和类型硬门。
 
-- v1.3（2026-12-19）：链接跨仓合同桥接文档，明确 Loom 只传播部署级 InferPlan 引用并关联 LogicalPlan/PlanBundle。
+- v1.3（2026-12-19）：链接跨仓契约桥接文档，明确 Loom 只传播部署级 InferPlan 引用并关联 LogicalPlan/PlanBundle。
 
 - v0.9（2026-12-18）：加入 TachyInfer Adapter Registry 和推理框架 Provider 边界。
 - v1.0（2026-12-19）：增加 Loom 服务化、Cluster/Cell/Factory 运维控制和 HTTP/gRPC 适配边界，明确单进程参考库与真实服务之间的工程缺口。
@@ -482,9 +503,9 @@ POST /v1/replays
 
 - v0.8（2026-12-18）：加入 PlanDraft 到 DeploymentPlan 的模型部署编排、阶段级部署 Run、Artifact Service/Warp 边界和文本配置权威。
 
-- v0.5（2026-12-18）：加入 `loom-core` 本机参考实现边界，并加入 Replay 与控制面编译动作的调度合同。
+- v0.5（2026-12-18）：加入 `loom-core` 本机参考实现边界，并加入 Replay 与控制面编译动作的调度契约。
 - v0.7（2026-12-18）：加入 Agent、Completion、UsageRecord、EventJournal 和 Quantum 的本机安全边界。
-- v0.5（2026-12-18）：加入 Infer Compiler 相关的 Replay 和控制面重新编译调度合同。
+- v0.5（2026-12-18）：加入 Infer Compiler 相关的 Replay 和控制面重新编译调度契约。
 - v0.4（2026-12-17）：补充 Tachy 生态核心原则的显式约束，并与数据安全、计算正确性和性能验证边界对齐。
 - v0.3（2026-12-17）：加入 Web 控制台、模型控制接口、人工审批、模型行为监督、审计链和控制台旁路化边界。
 - v0.2（2026-12-16）：统一 Tachy“跃迁”和 Warp“曲率”命名，增加 Warp Bubble、Warp Capsule 和 Warp Factor 的编排边界，并更新执行容器路径。

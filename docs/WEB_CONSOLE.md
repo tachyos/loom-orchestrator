@@ -133,7 +133,7 @@ ControlCommand {
 
 ### 2.4 模型部署与编排工作台
 
-控制台使用说明手册、数据规范、模型目录和节点能力摘要作为受控上下文。人工用户或授权模型提交 `PlanDraft`，其中保留原始需求、文档引用、结构化配置、模型修订、假设、主体、有效期和幂等键。Loom 的确定性 Planner 生成不可变 `DeploymentPlan`，绑定制品清单摘要、RuntimeProfile 修订、策略修订、资源合同、测试和回滚策略。
+控制台使用说明手册、数据规范、模型目录和节点能力摘要作为受控上下文。人工用户或授权模型提交 `PlanDraft`，其中保留原始需求、文档引用、结构化配置、模型修订、假设、主体、有效期和幂等键。Loom 的确定性 Planner 生成不可变 `DeploymentPlan`，绑定制品清单摘要、RuntimeProfile 修订、策略修订、资源契约、测试和回滚策略。
 
 部署阶段由 Loom 以阶段级 Run 编排
 
@@ -381,7 +381,7 @@ ModelAdvice
 
 ## 8. 开发阶段
 
-### C0 控制合同
+### C0 控制契约
 
 - 定义 `ControlCommand`、`ControlProposal`、`ApprovalDecision`、`ModelAdvice` 和 `AuditEvent`
 - 定义风险级别、权限范围和命令状态机

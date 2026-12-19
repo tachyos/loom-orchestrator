@@ -99,7 +99,7 @@ cargo test
 - v0.8（2026-12-18）：加入 PlanDraft、DeploymentPlan、模型制品部署阶段 Run、Canary、健康、正确性、性能测试和配置文件权威边界。
 
 - v0.6（2026-12-18）：加入 MockClock、EventJournal、确定性 replay、ExecutionQuantum 和 LocalOrchestrator 单进程流程。
-- v0.7（2026-12-18）：加入 Agent 背压、ToolRun 顺序、Completion fencing token、UsageRecord 幂等派生和 Loom/Warp 共享合同字段审计。
+- v0.7（2026-12-18）：加入 Agent 背压、ToolRun 顺序、Completion fencing token、UsageRecord 幂等派生和 Loom/Warp 共享契约字段审计。
 - v0.5（2026-12-18）：加入 `loom-core` 本机 Rust 参考实现、v0.3 调度 Schema、硬约束调度测试和本机开发说明。
 - v0.4（2026-12-17）：补充 Tachy 生态核心原则的显式约束，并与数据安全、计算正确性和性能验证边界对齐。
 - v0.3（2026-12-17）：加入 Web 控制台、模型控制接口、人工审批、模型行为监督、审计链和控制台旁路化边界。

@@ -1,6 +1,6 @@
 # Loom 调度与编排控制律
 
-> 文内版本 **v0.6**（2026-12-19）。以下控制律是设计目标，尚无实测参数。
+> 文内版本 **v0.7**（2026-12-19）。以下控制律是设计目标，尚无实测参数。
 
 ## 1. 决策周期
 
@@ -43,7 +43,7 @@ CompileOrRecompileInControlPlane
 RejectOrExplicitDegrade
 ```
 
-`LocalReuse`、`RemoteLoad`、`Prefetch`、`Offload` 和 `Recompute` 是 Tachy 数据层的路径结果。`ReplayFullPrefix` 表达编译计划或状态合同不能安全复用时的正确性回退。`CompileOrRecompileInControlPlane` 表达控制面编译任务，不能同步进入 Token、Decode 或 GPU 热路径。Loom 只表达数据需求和上层保留偏好。
+`LocalReuse`、`RemoteLoad`、`Prefetch`、`Offload` 和 `Recompute` 是 Tachy 数据层的路径结果。`ReplayFullPrefix` 表达编译计划或状态契约不能安全复用时的正确性回退。`CompileOrRecompileInControlPlane` 表达控制面编译任务，不能同步进入 Token、Decode 或 GPU 热路径。Loom 只表达数据需求和上层保留偏好。
 
 ## 4. 成本分解
 
@@ -127,6 +127,16 @@ decision = choose(hard_gate, data_gate, candidate_score, fairness)
 承诺是前馈信息，动态观测是反馈信息。承诺和实际观测冲突时，当前运行以安全事实和实际 Completion 为准，未来决策降低该承诺的校准置信度。两者不能互相覆盖身份、租约和完成语义。
 
 动态感知只在提交、阶段边界、批次边界、租约临近到期、SLO 风险升高、节点事件和承诺违约时进行全局评估。逐 Token 路径只保留本地轻量计数器，避免性能监控本身成为热路径瓶颈。
+
+## 5.3 TachyAware 语义路由阶段门
+
+Loom 在阶段边界签发 `RouteScope`，其中固定租户、RunEpoch、Quantum、候选端点、预算、回退集合、策略版本、环境纪元和有效期。TachyAware 只在该范围内执行热路径候选选择。Loom 不把队列深度、KV 命中或 Warp Factor 直接视为授权事实，也不允许路由器扩大候选集或修改 RunEpoch。
+
+收到 `RouteDecision`、拒绝或性能证据后，Loom 只在安全点更新阶段计划、排空、迁移或回退。Data Layer 的 `Completion`、DataLease 和 fencing 证据必须可关联到 RouteDecision。路由器失联时，已签发且未过期的范围可以继续由 Warp 本地硬门激活，新范围停止发放。
+
+验证任务包含签名范围、跨租户拒绝、旧纪元拒绝、环境纪元变化、承诺违约、预算耗尽、部分完成、幂等重放、取消和回滚。每个任务都必须同时保留安全判读与 TTFT/TPOT/E2E/JCT/Data-Ready Latency 等性能证据。
+
+- v0.7（2026-12-19）：登记 D-E35 TachyAware RouteScope 签发、阶段级反馈和安全/性能双证据门。
 
 ## 6. 大模型参与点
 

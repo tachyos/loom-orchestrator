@@ -14,6 +14,18 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "tachy-contract-ref",
+ "warp-core",
+]
+
+[[package]]
+name = "loom-service"
+version = "0.1.0"
+dependencies = [
+ "loom-core",
+ "serde",
+ "serde_json",
+ "tachy-contract-ref",
 ]
 
 [[package]]
@@ -95,10 +107,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "tachy-contract-ref"
+version = "0.1.0"
+
+[[package]]
 name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "warp-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "tachy-contract-ref",
+]
 
 [[package]]
 name = "zmij"

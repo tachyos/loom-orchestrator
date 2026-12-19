@@ -14,6 +14,7 @@ pub mod agent;
 pub mod facts;
 pub use agent::{AgentLimits, AgentRunState, ToolRun, ToolRunState};
 pub mod simulation;
+pub mod warp_adapter;
 pub use facts::{
     AuditAction, AuditEvent, Completion, CompletionLedger, CompletionOutcome, FailureClass,
     ResourceUsage, UsageRecord,
@@ -21,6 +22,7 @@ pub use facts::{
 pub use simulation::{
     EventJournal, ExecutionQuantum, MockClock, QuantumState, RunEvent, RunEventKind, replay_run,
 };
+pub use warp_adapter::{RouteActivationContext, adapt_schedule_decision};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RunKind {
@@ -58,6 +60,23 @@ pub enum LoomError {
     StaleEpoch { expected: u64, actual: u64 },
     StaleEnvironment { expected: u64, actual: u64 },
     ConstraintViolation(String),
+    InvalidActivationRoute(String),
+}
+
+/// Shared control-plane gate used by local provider adapters. It performs no
+/// scheduling and never enters a data-plane queue.
+pub fn validate_inference_contract_refs(plan: &str, backend: &str) -> Result<(), LoomError> {
+    if tachy_contract_ref::ContractRef::parse_typed(plan, "tachy-infer", "infer-plan").is_err()
+        || tachy_contract_ref::ContractRef::parse_typed(
+            backend,
+            "tachy-infer",
+            "backend-variant",
+        )
+        .is_err()
+    {
+        return Err(LoomError::InvalidInferenceReference);
+    }
+    Ok(())
 }
 
 impl fmt::Display for LoomError {
@@ -90,6 +109,9 @@ impl fmt::Display for LoomError {
                 "environment epoch mismatch: expected {expected}, got {actual}"
             ),
             Self::ConstraintViolation(reason) => write!(f, "hard constraint violation: {reason}"),
+            Self::InvalidActivationRoute(reason) => {
+                write!(f, "invalid Warp activation route: {reason}")
+            }
         }
     }
 }
@@ -535,66 +557,12 @@ impl ScheduleDecision {
         if matches!(kind, RunKind::Inference)
             && let (Some(plan), Some(backend)) =
                 (&self.inference_plan_ref, &self.backend_variant_ref)
-            && (!is_canonical_contract_ref(plan, "tachy-infer", "infer-plan")
-                || !is_canonical_contract_ref(backend, "tachy-infer", "backend-variant"))
+            && validate_inference_contract_refs(plan, backend).is_err()
         {
             return Err(LoomError::InvalidInferenceReference);
         }
         Ok(())
     }
-}
-
-/// Validate the execution-time cross-repository reference form. The control
-/// plane may accept legacy opaque input only before this gate and must record
-/// the adapter conversion separately.
-fn is_canonical_contract_ref(value: &str, expected_owner: &str, expected_kind: &str) -> bool {
-    let Some((base, digest)) = value.split_once("#sha256=") else {
-        return false;
-    };
-    if digest.len() != 64
-        || !digest
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    {
-        return false;
-    }
-    let Some((owner_kind_id, version)) = base.rsplit_once('@') else {
-        return false;
-    };
-    if version.is_empty()
-        || version
-            .chars()
-            .any(|ch| ch.is_whitespace() || matches!(ch, ':' | '#' | '@'))
-    {
-        return false;
-    }
-    let mut parts = owner_kind_id.split(':');
-    let Some(owner) = parts.next() else {
-        return false;
-    };
-    let Some(kind) = parts.next() else {
-        return false;
-    };
-    let Some(id) = parts.next() else { return false };
-    if parts.next().is_some()
-        || owner != expected_owner
-        || kind != expected_kind
-        || !stable_name(owner)
-        || !stable_name(kind)
-    {
-        return false;
-    }
-    !id.is_empty()
-        && id
-            .chars()
-            .all(|ch| !ch.is_whitespace() && !matches!(ch, ':' | '#' | '@'))
-}
-
-fn stable_name(value: &str) -> bool {
-    !value.is_empty()
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

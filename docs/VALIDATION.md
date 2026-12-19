@@ -87,7 +87,7 @@
 - 父 Run 结束或租约到期不能错误回收子 Run 仍使用的持久状态
 - 计划版本漂移必须拒绝或进入已验证回退
 - Inference `ScheduleDecision` 必须携带成对的 `inference_plan_ref` 和 `backend_variant_ref`，半引用在进入 Warp 前拒绝
-- 新合同版本的执行引用必须满足 `owner:kind:id@version#sha256=<digest>`。Agent 或 Tool Decision 可以同时省略两个推理引用，Inference Decision 必须同时存在。旧 opaque 引用只能由登记过的迁移适配器处理
+- 新契约版本的执行引用必须满足 `owner:kind:id@version#sha256=<digest>`。Agent 或 Tool Decision 可以同时省略两个推理引用，Inference Decision 必须同时存在。旧 opaque 引用只能由登记过的迁移适配器处理
 - 跨节点事件顺序不能由本地单调时钟差值推导
 
 ## 性能和运维纪律
@@ -96,17 +96,17 @@
 
 数据层承诺专项必须分别对照无承诺、`Estimate`、`Reservation` 和保守回退。原始毫秒、字节、带宽与校准 penalty 分栏记录，不能以未经校准的混合分数宣称端到端收益。必须证明 `Data-ready means evidenced` 的发布谓词仍具备完成语义、布局、完整性、消费者可见性和有效租约证据。
 
-动态性能感知专项还必须比较静态基线、仅 Loom 反馈、仅数据层承诺和两者联合四种模式。四种模式使用相同模型、硬件、输入轨迹、质量合同、租户配额、数据命中条件和故障注入。结果至少包括 Goodput、TTFT、TPOT、E2E、尾延迟、GPU 空转、复制字节、恢复流量、迁移次数、预取误判和安全拒绝。
+动态性能感知专项还必须比较静态基线、仅 Loom 反馈、仅数据层承诺和两者联合四种模式。四种模式使用相同模型、硬件、输入轨迹、质量契约、租户配额、数据命中条件和故障注入。结果至少包括 Goodput、TTFT、TPOT、E2E、尾延迟、GPU 空转、复制字节、恢复流量、迁移次数、预取误判和安全拒绝。
 
 ## 更改记录
 
-- v1.6（2026-12-19）：增加 schedule-decision v0.5 的类型化引用 pattern、属主 kind 负向验证门和新合同入口约束。
+- v1.6（2026-12-19）：增加 schedule-decision v0.5 的类型化引用 pattern、属主 kind 负向验证门和新契约入口约束。
 - v1.3（2026-12-19）：增加 Loom 执行引用语法、摘要、属主和 kind 的负向验证门。
 
 - v1.2（2026-12-19）：补充跨仓引用格式、PlanBundle 桥接和 legacy opaque 引用迁移验证门。
 
-- v0.7（2026-12-18）：加入五类推理框架 Adapter 的合同、恢复和 Replay 验证门。
-- v0.8（2026-12-18）：加入 Inference `ScheduleDecision` 成对推理合同引用和半引用拒绝门。
+- v0.7（2026-12-18）：加入五类推理框架 Adapter 的契约、恢复和 Replay 验证门。
+- v0.8（2026-12-18）：加入 Inference `ScheduleDecision` 成对推理契约引用和半引用拒绝门。
 - v1.0（2026-12-19）：增加 Loom 动态性能感知的独立观测、反馈控制、防抖和与 Data Layer 承诺联合模式的四路对照验证门。
 
 - v0.6（2026-12-18）：加入 A5 模型制品部署、文本优先编排、M6/Spark Provider 和回滚验证门。

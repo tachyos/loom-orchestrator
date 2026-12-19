@@ -6,5 +6,7 @@ license.workspace = true
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
+tachy-contract-ref = { path = "../../../tachy-common/rs/contract-ref" }
+warp-core = { path = "../../../warp-runtime/crates/warp-core" }
 [dev-dependencies]
 serde_json = "1.0"
