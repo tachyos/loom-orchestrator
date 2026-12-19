@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/tachyos/loom-orchestrator/main/schema/schedule-decision.v0.1.json",
+  "title": "Loom Schedule Decision v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["decision_id", "run_id", "run_epoch", "action", "environment_epoch", "policy_revision", "hard_constraints", "data_demand_ref"],
+  "properties": {
+    "decision_id": {"type": "string"},
+    "run_id": {"type": "string"},
+    "run_epoch": {"type": "integer", "minimum": 0},
+    "action": {"enum": ["continue_local", "remote_load_and_resume", "prefetch_then_resume", "migrate_and_resume", "suspend_and_release", "fork_read_only", "reject_or_degrade"]},
+    "target_cell": {"type": ["string", "null"]},
+    "environment_epoch": {"type": "integer", "minimum": 0},
+    "policy_revision": {"type": "string"},
+    "hard_constraints": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["name", "passed"], "properties": {"name": {"type": "string"}, "passed": {"type": "boolean"}, "reason": {"type": "string"}}}},
+    "score_inputs": {"type": "object", "additionalProperties": false, "properties": {"goodput_delta": {"type": "number"}, "cost": {"type": "number"}, "energy": {"type": "number"}, "wear": {"type": "number"}, "risk": {"type": "number"}, "calibration_ref": {"type": "string"}}},
+    "data_demand_ref": {"type": "string", "minLength": 1},
+    "model_advice": {"type": ["object", "null"], "additionalProperties": false, "properties": {"advice_ref": {"type": "string"}, "confidence": {"type": "number", "minimum": 0, "maximum": 1}, "accepted": {"type": "boolean"}, "expires_at": {"type": "string"}}}
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "tool_run_id": "tool-run-local-1",
+  "idempotency_key": "tool-key-local-1",
+  "outcome": "uncertain",
+  "result_ref": null,
+  "failure_class": "unknown_external_outcome",
+  "observed_at_ms": 120
+}

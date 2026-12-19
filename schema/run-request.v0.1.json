@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/tachyos/loom-orchestrator/main/schema/run-request.v0.1.json",
+  "title": "Loom Run Request v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["run_id", "kind", "tenant_id", "profile_ref", "submission_key", "root_budget"],
+  "properties": {
+    "run_id": {"type": "string", "minLength": 1},
+    "kind": {"enum": ["inference_run", "agent_run", "tool_run"]},
+    "tenant_id": {"type": "string", "minLength": 1},
+    "profile_ref": {"type": "object", "additionalProperties": false, "required": ["id", "revision"], "properties": {"id": {"type": "string"}, "revision": {"type": "string"}}},
+    "submission_key": {"type": "string", "minLength": 1},
+    "root_budget": {"type": "object", "additionalProperties": false, "required": ["max_children", "max_inflight_tools"], "properties": {"gpu_seconds": {"type": "number", "minimum": 0}, "max_children": {"type": "integer", "minimum": 0}, "max_inflight_tools": {"type": "integer", "minimum": 0}, "max_event_bytes": {"type": "integer", "minimum": 0}, "max_state_bytes": {"type": "integer", "minimum": 0}}},
+    "quality_contract": {"type": "object", "additionalProperties": false, "properties": {"ttft_ms": {"type": "number", "minimum": 0}, "tpot_ms": {"type": "number", "minimum": 0}, "jct_ms": {"type": "number", "minimum": 0}, "evaluator_ref": {"type": "string"}}},
+    "state_refs": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["id", "revision"], "properties": {"id": {"type": "string"}, "revision": {"type": "string"}, "layout_fingerprint": {"type": "string"}, "durability": {"enum": ["recomputeable", "durable", "external_authoritative"]}}}}
+  }
+}

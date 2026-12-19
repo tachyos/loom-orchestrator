@@ -1,0 +1,8 @@
+{
+  "tool_run_id": "tool-run-local-1",
+  "run_id": "agent-run-local-1",
+  "run_epoch": 0,
+  "idempotency_key": "tool-key-local-1",
+  "capability_grant_ref": "grant:local-readonly",
+  "input_ref": "data:tool-input-1"
+}

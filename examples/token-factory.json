@@ -1,0 +1,9 @@
+{
+  "factory_id": "factory-token-demo",
+  "cells": [{"cell_id": "cell-a", "failure_domain": "rack-a", "capacity_class": "hbm80-rdma"}],
+  "runtime_profiles": ["profile/vllm-prefill-decode-r1"],
+  "provider_registry": ["inference/vllm-2026-12"],
+  "tenant_policies": [{"tenant_id": "tenant-demo", "root_budget": {"gpu_seconds": 100000, "nvme_bytes_written": 1099511627776, "max_concurrent_runs": 128}}],
+  "quality_policies": ["quality/token-slo-v1"],
+  "policy_revision": "policy-2026-12-15"
+}

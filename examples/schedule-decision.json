@@ -1,0 +1,38 @@
+{
+  "decision_id": "decision-agent-42-001",
+  "run_id": "agent-run-42",
+  "run_epoch": 11,
+  "action": "prefetch_then_resume",
+  "target_cell": "cell-a",
+  "environment_epoch": 21,
+  "policy_revision": "policy-2026-12-16",
+  "hard_constraints": [
+    {"name": "profile_capability", "passed": true},
+    {"name": "state_layout", "passed": true},
+    {"name": "root_budget", "passed": true}
+  ],
+  "score_inputs": {
+    "goodput_delta": 0.18,
+    "cost": 0.04,
+    "energy": 0.02,
+    "wear": 0.01,
+    "risk": 0.03,
+    "calibration_ref": "calibration/agent-resume-v1"
+  },
+  "data_demand_ref": "demand/agent-run-42-resume-001",
+  "warp_factor": {
+    "value": 1.18,
+    "baseline_ref": "baseline/continue-local",
+    "confidence": 0.82,
+    "environment_epoch": 21,
+    "policy_revision": "policy-2026-12-16",
+    "calibration_ref": "calibration/agent-resume-v1",
+    "expires_at": "2026-12-16T09:30:00Z"
+  },
+  "model_advice": {
+    "advice_ref": "model-advice/agent-42-001",
+    "confidence": 0.76,
+    "accepted": true,
+    "expires_at": "2026-12-16T09:20:00Z"
+  }
+}

@@ -1,0 +1,440 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/tachyos/loom-orchestrator/main/schema/schedule-decision.v0.4.json",
+  "title": "Loom Schedule Decision with Data Layer Performance Commitment v0.4",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "decision_id",
+    "run_id",
+    "run_epoch",
+    "action",
+    "environment_epoch",
+    "policy_revision",
+    "hard_constraints",
+    "warp_factor"
+  ],
+  "properties": {
+    "decision_id": {
+      "type": "string"
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "run_epoch": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "action": {
+      "enum": [
+        "continue_local",
+        "remote_load_and_resume",
+        "prefetch_then_resume",
+        "replay_full_prefix",
+        "compile_or_recompile_in_control_plane",
+        "migrate_and_resume",
+        "suspend_and_release",
+        "fork_read_only",
+        "reject_or_degrade"
+      ]
+    },
+    "target_cell": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "environment_epoch": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "policy_revision": {
+      "type": "string"
+    },
+    "hard_constraints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "passed"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "score_inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "goodput_delta": {
+          "type": "number"
+        },
+        "cost": {
+          "type": "number"
+        },
+        "energy": {
+          "type": "number"
+        },
+        "wear": {
+          "type": "number"
+        },
+        "risk": {
+          "type": "number"
+        },
+        "calibration_ref": {
+          "type": "string"
+        }
+      }
+    },
+    "data_demand_ref": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "model_advice": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "advice_ref": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "accepted": {
+          "type": "boolean"
+        },
+        "expires_at": {
+          "type": "string"
+        }
+      }
+    },
+    "warp_factor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "baseline_ref",
+        "confidence",
+        "environment_epoch",
+        "policy_revision",
+        "expires_at"
+      ],
+      "properties": {
+        "value": {
+          "type": "number",
+          "minimum": 0
+        },
+        "baseline_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "environment_epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "policy_revision": {
+          "type": "string",
+          "minLength": 1
+        },
+        "calibration_ref": {
+          "type": "string"
+        },
+        "expires_at": {
+          "type": "string"
+        }
+      }
+    },
+    "inference_plan_ref": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "backend_variant_ref": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "require_data_performance_reservation": {
+      "type": "boolean"
+    },
+    "data_performance_commitment": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "commitment_ref",
+        "demand_ref",
+        "commitment_digest",
+        "class",
+        "environment_epoch",
+        "layout_fingerprint",
+        "expected_data_ready_ms",
+        "max_queue_wait_ms",
+        "expected_copy_bytes",
+        "calibrated_penalty",
+        "calibration_ref",
+        "confidence",
+        "evidence_ref",
+        "signature_ref",
+        "verification_ref",
+        "preconditions_digest",
+        "expires_at_ms"
+      ],
+      "properties": {
+        "commitment_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "demand_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "commitment_digest": {
+          "type": "string",
+          "minLength": 1
+        },
+        "class": {
+          "enum": [
+            "estimate",
+            "reservation"
+          ]
+        },
+        "environment_epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "layout_fingerprint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expected_data_ready_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_queue_wait_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "expected_copy_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "calibrated_penalty": {
+          "type": "number",
+          "minimum": 0
+        },
+        "calibration_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "evidence_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "signature_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "verification_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "preconditions_digest": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expires_at_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "required_data_layout": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "max_data_queue_wait_ms": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "runtime_performance_window": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "window_ref",
+        "run_id",
+        "run_epoch",
+        "environment_epoch",
+        "policy_revision",
+        "window_start_ms",
+        "window_end_ms",
+        "sample_count",
+        "ttft_p95_ms",
+        "tpot_p95_us",
+        "e2e_p95_ms",
+        "gpu_idle_ms",
+        "quantum_queue_wait_ms",
+        "data_ready_p95_ms",
+        "goodput_units",
+        "error_rate",
+        "confidence",
+        "calibrated_penalty",
+        "calibration_ref",
+        "expires_at_ms"
+      ],
+      "properties": {
+        "window_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "run_epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "environment_epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "policy_revision": {
+          "type": "string",
+          "minLength": 1
+        },
+        "window_start_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "window_end_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sample_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "ttft_p95_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tpot_p95_us": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "e2e_p95_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "gpu_idle_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "quantum_queue_wait_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "data_ready_p95_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "goodput_units": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "error_rate": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "calibrated_penalty": {
+          "type": "number",
+          "minimum": 0
+        },
+        "calibration_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expires_at_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "enum": [
+              "remote_load_and_resume",
+              "prefetch_then_resume",
+              "replay_full_prefix",
+              "migrate_and_resume",
+              "suspend_and_release"
+            ]
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "then": {
+        "required": [
+          "data_demand_ref"
+        ]
+      }
+    }
+  ]
+}

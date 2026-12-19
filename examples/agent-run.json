@@ -1,0 +1,10 @@
+{
+  "run_id": "agent-run-42",
+  "kind": "agent_run",
+  "tenant_id": "tenant-demo",
+  "profile_ref": {"id": "profile/coding-agent", "revision": "r3"},
+  "submission_key": "client-request-2026-12-15-42",
+  "root_budget": {"gpu_seconds": 7200, "max_children": 32, "max_inflight_tools": 4, "max_event_bytes": 104857600, "max_state_bytes": 10737418240},
+  "quality_contract": {"jct_ms": 3600000, "evaluator_ref": "quality/task-success-v1"},
+  "state_refs": [{"id": "workspace/project-9", "revision": "v18", "durability": "durable"}, {"id": "kv/session-42", "revision": "v7", "layout_fingerprint": "layout:vllm:fp16:tp1", "durability": "recomputeable"}]
+}

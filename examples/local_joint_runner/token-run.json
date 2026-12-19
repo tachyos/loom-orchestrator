@@ -1,0 +1,14 @@
+{
+  "run": {
+    "run_id": "run-token-local-1",
+    "kind": "inference_run",
+    "tenant_id": "tenant-a",
+    "profile_ref": {"id": "profile-infer", "revision": "r1"},
+    "submission_key": "submit-token-local-1",
+    "root_budget": {"gpu_seconds": 1.0, "max_children": 0, "max_inflight_tools": 0, "max_event_bytes": 4096, "max_state_bytes": 4096}
+  },
+  "quantum": {"quantum_id": "quantum-local-1", "lease_id": "lease-local-1", "ttl_ms": 1000},
+  "activation": {"activation_id": "activation-local-1", "attempt": 1, "fencing_token": "fence-local-1"},
+  "provider": {"provider_id": "infer", "provider_revision": "mock-v1", "layout": "paged-kv-v1", "environment_epoch": 1},
+  "state": {"id": "state-local-1", "revision": "r1", "tenant_id": "tenant-a", "layout_fingerprint": "paged-kv-v1"}
+}

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/tachyos/loom-orchestrator/main/schema/factory.v0.1.json",
+  "title": "Loom Factory v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["factory_id", "cells", "runtime_profiles", "provider_registry", "tenant_policies"],
+  "properties": {
+    "factory_id": {"type": "string", "minLength": 1},
+    "cells": {"type": "array", "minItems": 1, "items": {"type": "object", "additionalProperties": false, "required": ["cell_id", "failure_domain", "capacity_class"], "properties": {"cell_id": {"type": "string"}, "failure_domain": {"type": "string"}, "capacity_class": {"type": "string"}}}},
+    "runtime_profiles": {"type": "array", "items": {"type": "string"}},
+    "provider_registry": {"type": "array", "items": {"type": "string"}},
+    "tenant_policies": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["tenant_id", "root_budget"], "properties": {"tenant_id": {"type": "string"}, "root_budget": {"type": "object", "additionalProperties": false, "properties": {"gpu_seconds": {"type": "number", "minimum": 0}, "nvme_bytes_written": {"type": "integer", "minimum": 0}, "max_concurrent_runs": {"type": "integer", "minimum": 0}}}}}},
+    "quality_policies": {"type": "array", "items": {"type": "string"}},
+    "policy_revision": {"type": "string"}
+  }
+}

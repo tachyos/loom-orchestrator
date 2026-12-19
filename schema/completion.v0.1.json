@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/tachyos/loom-orchestrator/main/schema/completion.v0.1.json",
+  "title": "Loom Completion v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["completion_id", "run_id", "activation_id", "quantum_id", "run_epoch", "attempt", "outcome", "failure_class", "provider_revision", "fencing_token", "resource_usage", "accepted_output_units", "idempotency_key", "observed_at_ms"],
+  "properties": {
+    "completion_id": {"type": "string", "minLength": 1},
+    "run_id": {"type": "string", "minLength": 1},
+    "activation_id": {"type": "string", "minLength": 1},
+    "quantum_id": {"type": "string", "minLength": 1},
+    "run_epoch": {"type": "integer", "minimum": 0},
+    "attempt": {"type": "integer", "minimum": 0},
+    "outcome": {"enum": ["succeeded", "failed", "canceled", "uncertain"]},
+    "failure_class": {"enum": ["none", "provider_crash", "gpu_reset", "node_lost", "state_miss", "partial_state_hit", "checksum_failure", "permission_denied", "lease_expired", "stale_epoch", "duplicate_completion", "control_plane_unavailable", "observation_unavailable", "unknown_external_outcome", "invalid_contract"]},
+    "output_ref": {"type": ["string", "null"]},
+    "state_ref": {"type": ["string", "null"]},
+    "provider_revision": {"type": "string", "minLength": 1},
+    "fencing_token": {"type": "string", "minLength": 1},
+    "resource_usage": {"$ref": "#/$defs/resource_usage"},
+    "accepted_output_units": {"type": "integer", "minimum": 0},
+    "idempotency_key": {"type": "string", "minLength": 1},
+    "observed_at_ms": {"type": "integer", "minimum": 0}
+  },
+  "$defs": {
+    "resource_usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cpu_millis", "gpu_millis", "hbm_bytes", "dram_bytes", "network_bytes", "nvme_bytes"],
+      "properties": {
+        "cpu_millis": {"type": "integer", "minimum": 0},
+        "gpu_millis": {"type": "integer", "minimum": 0},
+        "hbm_bytes": {"type": "integer", "minimum": 0},
+        "dram_bytes": {"type": "integer", "minimum": 0},
+        "network_bytes": {"type": "integer", "minimum": 0},
+        "nvme_bytes": {"type": "integer", "minimum": 0}
+      }
+    }
+  }
+}

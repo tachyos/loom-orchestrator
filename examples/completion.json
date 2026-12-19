@@ -1,0 +1,18 @@
+{
+  "completion_id": "completion-1",
+  "run_id": "run-token-1",
+  "activation_id": "activation-1",
+  "quantum_id": "quantum-1",
+  "run_epoch": 0,
+  "attempt": 1,
+  "outcome": "succeeded",
+  "failure_class": "none",
+  "output_ref": "data:output-1",
+  "state_ref": "state:1",
+  "provider_revision": "mock-v1",
+  "fencing_token": "fence-1",
+  "resource_usage": {"cpu_millis": 10, "gpu_millis": 2, "hbm_bytes": 0, "dram_bytes": 0, "network_bytes": 0, "nvme_bytes": 0},
+  "accepted_output_units": 4,
+  "idempotency_key": "completion-key-1",
+  "observed_at_ms": 100
+}

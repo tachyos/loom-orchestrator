@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/tachyos/loom-orchestrator/main/schema/tool-receipt.v0.1.json",
+  "title": "Loom Tool Receipt v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tool_run_id", "idempotency_key", "outcome", "observed_at_ms"],
+  "properties": {
+    "tool_run_id": {"type": "string", "minLength": 1},
+    "idempotency_key": {"type": "string", "minLength": 1},
+    "outcome": {"enum": ["succeeded", "failed", "uncertain"]},
+    "result_ref": {"type": ["string", "null"]},
+    "failure_class": {"type": ["string", "null"]},
+    "observed_at_ms": {"type": "integer", "minimum": 0}
+  }
+}
