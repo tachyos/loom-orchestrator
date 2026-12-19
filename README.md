@@ -88,6 +88,12 @@ rustfmt --edition 2024 crates/loom-core/src/lib.rs
 cargo test
 ```
 
+## 开源策略与许可
+
+本仓库依据 Apache License 2.0 开源，完整条款见 `LICENSE`。
+
+我们保留调整、修改开源策略和许可条款的权利。调整后的策略和条款适用于其公布后的版本；既有版本仍以发布时附带的许可条款为准。
+
 ## 更改记录
 
 - v0.8（2026-12-18）：加入 PlanDraft、DeploymentPlan、模型制品部署阶段 Run、Canary、健康、正确性、性能测试和配置文件权威边界。
