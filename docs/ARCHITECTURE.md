@@ -1,16 +1,15 @@
 # Loom Orchestrator 架构设计
 
+> 文内版本 **v1.10**（2026-12-20）。
+> 文档定位：Token 工厂与 Agent 工厂的任务调度和编排器设计基线。本文消费 Tachy 数据层标准和 Warp 执行容器契约，不重新定义数据身份或节点隔离。
+
 ## Console CLI 与联合预检
 
 Console 和 `tachyctl` 只能消费 Loom 的版本化控制 API 与只读能力快照，不能把 Loom 的参考服务健康状态误报为生产调度能力。Loom 的能力快照至少区分硬约束过滤、Warp Factor、运行时动态性能窗口、运行纪元、fencing、幂等和 Completion 账本。当前服务入口可以提供这些能力的只读摘要，其中动态性能窗口、分布式共识和真实 Provider 仍然明确标为未接入。
 
 联合预检由 Console 聚合，Loom 只负责提供本组件事实。预检失败或能力事实陈旧时，Console 和 `tachyctl` 必须阻止性能比较，不能通过调整 Warp Factor 绕过安全、权限、租户、版本、纪元、fencing 或 Completion 闸门。
 
-> 文内版本 **v1.9**（2026-12-19）。
-> 文档定位：Token 工厂与 Agent 工厂的任务调度和编排器设计基线。本文消费 Tachy 数据层标准和 Warp 执行容器契约，不重新定义数据身份或节点隔离。
-
 ## 0. 命名语义与 Warp 对象
-
 
 ## Tachy 生态核心原则
 
@@ -73,13 +72,17 @@ Agent 工厂必须允许运行在等待工具、计时器或人工确认期间�
 
 ### 2.1 Factory 管理面
 
-Factory 长期管理制品目录、RuntimeProfile、Provider 注册、租户策略、容量池、质量评价器、版本、审计和 UsageRecord。Factory 不接收逐 Token 调度请求，也不在每次数据传输前同步查询。
+Console 管理租户、成员、委托和配额期望。Factory 核实策略来源、范围、修订和有效期，约束制品、RuntimeProfile、Provider、容量池、质量评价器和下级额度，回报生效状态并汇总 UsageRecord。Factory 不接收逐 Token 调度请求，也不在每次数据传输前同步查询。
 
 Factory 失联时，Cell 只能在已验证的 Profile、策略和租约有效期内继续或安全结束，不能无限延长旧租约，也不能借计费或许可证服务失联扩大权限。
 
 ### 2.2 Cell 运行控制面
 
 Cell 保存本地运行目录、Run Journal、RunEpoch、Continuation、预算、执行片和恢复仲裁。全局目录只负责找到归属 Cell。跨 Cell 迁移需要由具备一致性仲裁能力的元数据存储分配新纪元，不能依赖单个进程内自增计数。
+
+服务端按认证主体在租户、项目、工厂和隔离域内鉴权，提交去重在租户内原子登记 `(tenant_id, submission_key)` 和不可变意图摘要。摘要绑定项目、主体授权范围、工作负载、输入版本、计算契约与策略。同键同意图还须有当前访问权才返回原 Run。跨租户同键独立，跨项目未授权访问不返回已有 Run 信息。读取、取消、迁移、恢复和重放沿用这一边界。
+
+配额按租户、资源和窗口分配。Cell 维护本地索引和计数，预留、提交、撤销、重放和在途迁移保持守恒。父 Run 与子 Agent 共享一份根预算。策略缩减时先冻结新增，既有占用和未收回的旧额度继续记账，未确认释放不得再分配。控制律见[调度设计](SCHEDULING.md)。
 
 ### 2.3 Node 与 Warp
 
@@ -147,9 +150,11 @@ ModelInstance 管理权重、引擎、并行布局和 HBM 驻留。InferenceRun 
 
 Loom 可以将 Prefill 和 Decode 放在不同资源池，也可以在同池中完成。具体选择依据真实负载、网络、模型和硬件验证。每次只生成阶段级或安全点级 ExecutionQuantum。推理引擎在 Quantum 内继续做连续批处理。
 
+Decode 依赖本次 Prefill 的成功回执、同一计划与尝试、正确的 Token 区间及当前状态可见性。无搬运走本地产生证据，跨池还要核对数据 Completion 和绑定。取消、拒绝、过期、旧代成功或仅有位置提示都不得启动 Decode。推理的正确性契约随 InferPlan 解析，保留原两个推理引用。精确路径缺证时只允许获批的参考计算，否则拒绝。
+
 ### 4.3 KV 感知路径
 
-Loom 向 Tachy 数据层提交 DataDemand，并携带布局、截止时间、保留意图和恢复预算。数据层负责判断本地复用、远端读取、预取、卸载或重算。Loom 不把缓存命中率当作正确性依据，也不自建 KV 索引权威。
+Loom 向 Tachy 数据层提交 DataDemand，并携带布局、截止时间、保留意图和恢复预算。数据层在授权的计划内选择本地复用、远端读取、预取或卸载。需重算时返回原因，由 Loom 在已批准路径内调度。Loom 不把缓存命中率当作正确性依据，也不自建 KV 索引权威。
 
 ### 4.4 可选的数据层性能承诺
 
@@ -184,6 +189,8 @@ Loom 不在 Token、Decode 或 GPU 数据路径同步查询数据层。承诺和
 ### 4.5 Token 工厂质量
 
 必须同时记录 TTFT、TPOT、E2E、合格输出、格式合规、模型修订、KV 命中分类、数据就绪时延、恢复流量、GPU 空转和失败总体。单 Token 的 logprob 或熵只能作为诊断特征，不能独立定义业务质量。
+
+区分数据 Completion、节点执行回执、业务提交和独立 `QualityResult`。UsageRecord 以租户、项目、Run、尝试、完成与评价版本关联。未评估、抽样估计、失败与获准发布且合格的产出分开统计。拒绝、取消、回退和预取同样记录消耗。迟到评价追加更正，不能重发结果。
 
 ## 5. Agent 工厂调度
 
@@ -220,7 +227,7 @@ PersistToolIntent(run_epoch, idempotency_key, input_version)
   → ReleaseToolLease
 ```
 
-幂等工具可以在验证条件下重试。非幂等外部 API 只有在有查询、回执、去重或补偿机制时才允许自动恢复。无法验证的结果进入不确定状态，需要外部系统或人工处置。
+工具意图绑定租户、项目、Run、逻辑调用、参数摘要、目标版本、委托与审批。重试沿用外部幂等键并重验权限。对非幂等调用若回执丢失，先进入 `uncertain` 并查询结果，不能自动重投。补偿是新的受控操作。语义相似的历史动作不能作当前回执。
 
 ## 6. 调度决策接口
 
@@ -275,35 +282,9 @@ InferenceProvider 通过 TachyInfer Adapter Registry 接入具体推理框架。
 
 Web 控制台属于控制和监督面，不进入 Token、Decode 或 GPU 数据热路径。人工用户界面、模型控制接口和运维工具共享版本化的 Query API、Command API、策略引擎和追加式审计链。控制台不直接连接 Provider、GPU、StateBinding、Docker socket 或 Podman socket。
 
-控制台由以下组件组成
+模型默认只读或提出建议。提议经过上下文、策略和人工复核后才执行并校验回执。命令绑定 `command_id`、`idempotency_key`、`expected_version`、`expires_at`、`run_id`、`run_epoch`、作用域、策略修订与意图摘要。High、Critical 要求两位独立人类批准，提议者和模型不能自批。执行前重验，模型不能修改纪元、fencing、能力或审计历史。
 
-| 组件 | 职责 |
-|---|---|
-| Console UI | Factory、Cell、Run、Warp Bubble、资源、事件、审批和性能视图 |
-| Console API | 快照查询、命令提议、审批、撤销、回放和审计查询 |
-| Read Model | 从 RunEvent、Activation、Completion 和 UsageRecord 异步生成可查询视图 |
-| Policy and Approval Engine | 校验身份、租户、范围、版本、能力、预算、风险和审批要求 |
-| Model Control Adapter | 提供受限的模型工具接口，可适配 MCP，但不绕过 Loom 授权 |
-| Audit and Trace | 关联 ModelAdvice、ControlProposal、HumanReview、LoomCommand 和 Warp 事实 |
-
-模型只能默认使用只读工具和提议工具。提议必须携带目标版本、事实引用、风险、回退方式、置信度、策略版本和有效期。涉及权限、配额、网络出口、外部副作用、跨租户资源和高价值数据的命令必须经过人工批准，必要时执行双人批准。
-
-控制命令采用以下事实链
-
-```text
-Proposed
-  → ContextChecked
-  → PolicyChecked
-  → AwaitingHuman
-  → Approved
-  → Executing
-  → Executed
-  → Verified
-```
-
-命令使用 `command_id`、`idempotency_key`、`expected_version`、`expires_at`、`run_id` 和 `run_epoch`。人工审批绑定命令摘要和目标版本，陈旧快照不能覆盖新的运行事实。模型不能修改 `run_epoch`、fencing、数据身份、CapabilityGrant 或审计历史。
-
-控制台读取物化视图，命令以异步事件执行。控制台、模型 Worker、审计导出和观测系统故障不能阻塞已经授权的 Run。紧急停止可以走独立安全通道，但仍必须经过范围校验并记录主体、理由、目标和结果。
+控制台读取异步投影，不能阻断授权和额度仍有效的 Run。紧急停止需核验主体、范围并审计原因与结果。审批、分发和撤回流程见 [Console 租户治理](https://github.com/tachyos/tachy-console/blob/main/docs/MULTI_TENANCY.md)。
 
 详细的页面、API、模型工具、审批、脱敏、审计、性能和验收设计见 [`docs/WEB_CONSOLE.md`](WEB_CONSOLE.md)。
 
@@ -318,6 +299,24 @@ a^* = \arg\max_a [\Delta U_{goodput}(a) - \lambda_c C_a - \lambda_e E_a - \lambd
 其中成本、能耗、磨损和风险保持独立记录。没有数据时使用保守回退。公平性以根 AgentRun 或 InferenceRun 为单位，结合主导资源份额、优先级和等待老化。高优先级不等于无界抢占。抢占必须在安全点发生，并计入恢复成本和失败总体。
 
 数据层提供的 `calibrated_penalty` 只能在硬约束和承诺有效性通过后进入价值函数。原始毫秒、字节、带宽和能耗不允许未经单位校准直接相加。排序必须保留数据等待、复制、回退、风险和实际有效产出等分项，以便复盘数据层贡献，避免把框架或模型收益错误归因给数据层。
+
+## 8.1 Warp Factor
+
+Warp Factor 是一个带上下文的派生估计，用于比较候选动作相对于明确基线的质量有效产出。它可以使用以下形式表达
+
+\[
+F_{warp} = \frac{U_{candidate}}{U_{baseline}}
+\]
+
+其中的 `U` 需要同时考虑合格 Token 或成功任务、服务等级、数据就绪时延、恢复成本、能耗、介质磨损和副作用风险。Warp Factor 必须记录以下信息
+
+- `baseline_ref` 和候选动作
+- `environment_epoch` 和 `policy_revision`
+- 校准样本、置信度和过期时间
+- 候选动作是否经过 Loom 采纳
+- 结果、回退原因和实际有效产出
+
+Warp Factor 只能在硬约束过滤之后参与排序。没有校准数据时使用保守回退。Warp Factor 不能替代布局校验、数据就绪证据、权限检查、资源租约或 fencing。
 
 ## 8.2 Loom 动态性能感知
 
@@ -391,24 +390,6 @@ G_Q = \frac{1}{\Delta T} \sum_r V_r Q_r \mathbf{1}[SLO_r]
 
 Token 工厂把价值分解为合格 Token，Agent 工厂以成功任务为主。两种工厂不能直接把 Token 数和任务数相加而不说明价值权重。
 
-## 8.1 Warp Factor
-
-Warp Factor 是一个带上下文的派生估计，用于比较候选动作相对于明确基线的质量有效产出。它可以使用以下形式表达
-
-\[
-F_{warp} = \frac{U_{candidate}}{U_{baseline}}
-\]
-
-其中的 `U` 需要同时考虑合格 Token 或成功任务、服务等级、数据就绪时延、恢复成本、能耗、介质磨损和副作用风险。Warp Factor 必须记录以下信息
-
-- `baseline_ref` 和候选动作
-- `environment_epoch` 和 `policy_revision`
-- 校准样本、置信度和过期时间
-- 候选动作是否经过 Loom 采纳
-- 结果、回退原因和实际有效产出
-
-Warp Factor 只能在硬约束过滤之后参与排序。没有校准数据时使用保守回退。Warp Factor 不能替代布局校验、数据就绪证据、权限检查、资源租约或 fencing。
-
 ## 9. 失败语义
 
 | 故障 | Loom 必须保持的事实 | 允许的退化 |
@@ -450,7 +431,7 @@ Loom 只负责阶段依赖、租约、资源预算、状态转换和结果事实
 
 ## 11. 当前实现边界
 
-v0.7 增加了 `loom-core` 本机 Rust 参考实现。它覆盖确定性内存 Cell、Run 状态、submission key 幂等、run epoch fencing、根预算、硬约束调度、EventJournal replay、MockClock、ExecutionQuantum、Agent 背压、ToolRun 顺序、Completion fencing token 和 UsageRecord 幂等派生。尚未实现分布式 Cell 仲裁、持久事件存储、Provider SDK、真实数据需求、跨节点恢复、Console API 或性能门。任何对外性能声明都必须来自预注册、同轨迹、同质量、同服务等级的对照实验。
+v0.7 增加了 `loom-core` 本机 Rust 参考实现。它覆盖确定性内存 Cell、Run 状态、submission key 幂等、run epoch fencing、根预算、硬约束调度、EventJournal replay、MockClock、ExecutionQuantum、Agent 背压、ToolRun 顺序、Completion fencing token 和 UsageRecord 幂等派生。现有内存提交键仍是全 Cell 集合，多租户幂等和质量结算见[开发计划](DEV_PLAN.md)。尚未实现分布式 Cell 仲裁、持久事件存储、Provider SDK、真实数据需求、跨节点恢复、Console API 或性能门。任何对外性能声明都必须来自预注册、同轨迹、同质量、同服务等级的对照实验。
 
 ## 12. 服务化与集群运维边界
 
@@ -460,22 +441,7 @@ v0.7 增加了 `loom-core` 本机 Rust 参考实现。它覆盖确定性内存 C
 
 Console 通过 Loom Control API 管理 Cluster、Cell、Factory、Run、Quantum、Lease、Drain、Migrate、Pause、Resume 和 Replay。节点事实来自 Cluster Registry，Loom 只消费带版本、环境纪元和有效期的能力快照。Loom 不直接执行 Docker、Podman、节点 Shell 或 GPU 操作，Warp Node Control API 和 NodeAgent 承担执行边界。
 
-最小服务接口如下：
-
-```text
-GET  /v1/clusters/{cluster_id}/cells
-GET  /v1/runs/{run_id}
-POST /v1/runs
-POST /v1/runs/{run_id}/pause
-POST /v1/runs/{run_id}/resume
-POST /v1/runs/{run_id}/migrate
-POST /v1/runs/{run_id}/cancel
-POST /v1/cells/{cell_id}/drain
-POST /v1/replays
-```
-
-每个写请求都必须验证主体、租户、`expected_version`、`idempotency_key`、`expires_at`、`run_epoch`、环境纪元和策略版本。服务崩溃后通过事件重放恢复状态，重复请求返回原始决定，旧 epoch 永远不能产生新权威事实。
-
+接口目标沿用 `GET /v1/clusters/{cluster_id}/cells`、`GET /v1/runs/{run_id}`、`POST /v1/runs`、Run 下的 `pause/resume/migrate/cancel`、`POST /v1/cells/{cell_id}/drain` 和 `POST /v1/replays`。查询和写入都需服务端授权。写入另验版本、幂等、期限、适用的运行及环境纪元。崩溃后从事件恢复，旧纪元不能产生新权威事实。
 
 ## TachyAware 语义路由接缝
 
@@ -485,9 +451,11 @@ Loom 不逐 Token 重新做全局调度，也不重建 Data Layer 的驻留索�
 
 TachyAware 失联时，已签发且仍在有效期内的 RouteScope 可以按 Warp 的本地硬门继续激活，新的路由范围不得凭旧投影扩大权限。
 
-- v1.9（2026-12-19）：接入 `tachy-aware` 参考实现边界，固定 Loom 签发 RouteScope、TachyAware 热路径选择、Warp 激活重验证和 Data Layer Completion 权威的分工。
-
 ## 更改记录
+
+- v1.10（2026-12-20）：界定租户准入、分层配额、正确性契约、阶段交接和独立质量结算，补齐 Agent 回执约束。
+
+- v1.9（2026-12-19）：接入 `tachy-aware` 参考实现边界，固定 Loom 签发 RouteScope、TachyAware 热路径选择、Warp 激活重验证和 Data Layer Completion 权威的分工。
 
 - v1.8（2026-12-19）：新增 `/v1/capabilities` 只读能力事实，供 Console 联合预检消费，明确动态性能窗口和真实 Provider 仍未接入。
 

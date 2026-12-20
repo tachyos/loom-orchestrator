@@ -1,6 +1,6 @@
 # Tachy Web 控制台与模型控制接口设计
 
-> 文内版本 **v0.4**（2026-12-18）。
+> 文内版本 **v0.5**（2026-12-20）。
 > 文档定位：面向 Token 工厂、Agent 工厂、Loom Orchestrator 和 Warp Runtime 的管理、观察、监督与控制面设计。
 > 核心约束：数据安全和计算性能同时保持最高优先级。控制台、模型建议和观测系统不能成为推理数据面的同步依赖。
 
@@ -248,7 +248,7 @@ Approved → Revoked
 Executing → Uncertain
 ```
 
-高风险命令不能从 `PolicyChecked` 直接进入 `Executing`。它必须进入 `AwaitingHuman`，由具有相应范围的用户批准。涉及不可逆外部副作用、跨租户资源、权限变化和高价值数据的命令需要双人审批。
+High、Critical 命令须经过 `AwaitingHuman`，由提议者之外的两位不同人类分别核对范围和原意图。网络出口、Profile 撤回、不可逆外部副作用、跨租户资源、权限变化和高价值数据至少按 High 处理。命令变更、过期或撤销后旧批准失效。
 
 ### 4.2 人工界面必须展示的内容
 
@@ -420,6 +420,8 @@ ModelAdvice
 
 ### C5 多租户和生产运维
 
+本节保留早期阶段名。交付以 [Console 计划 C36–C41](https://github.com/tachyos/tachy-console/blob/main/docs/DEV_PLAN.md)和[操作设计](https://github.com/tachyos/tachy-console/blob/main/docs/MULTI_TENANCY.md)为准。Console 校验身份和意图，Loom 独立核对生效策略与额度。从提交、重试、查询到暂停和恢复均绑定当前租户与项目。租户内同键不同意图拒绝，跨租户同键独立。切换范围后不能沿用旧审批、旧订阅和模型上下文。
+
 - 组织、租户、项目和资源范围
 - 审计导出和合规查询
 - 控制台高可用和故障演练
@@ -467,6 +469,8 @@ ModelAdvice
 - 文本配置、表单、JSON Patch 和编排图可以相互重建，导出配置可以在无 UI 环境中重放。
 
 ## 更改记录
+
+- v0.5（2026-12-20）：对齐双人批准、租户内幂等和 Console 多租户管理交付范围。
 
 - v0.4（2026-12-18）：加入 TachyInfer InferPlan、BackendVariant 和框架证据审阅。
 

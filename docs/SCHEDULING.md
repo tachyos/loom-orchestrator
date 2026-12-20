@@ -1,9 +1,8 @@
 # Loom 调度与编排控制律
 
-> 文内版本 **v0.7**（2026-12-19）。以下控制律是设计目标，尚无实测参数。
+> 文内版本 **v0.8**（2026-12-20）。以下控制律是设计目标，尚无实测参数。
 
 ## 1. 决策周期
-
 
 ## Tachy 生态核心原则
 
@@ -28,6 +27,14 @@ Loom 只在提交、阶段边界、等待结束、节点故障、资源租约临
 - 环境纪元和 PlanBundle 仍然有效
 
 任何硬约束失败都不能通过低成本评分绕过。
+
+### 2.1 先确定可行域，再估算收益
+
+- 以已验证的授权快照、计划与端点事实交集为准。有效截止为各项到期的保守最小值，扣除跨时钟不确定性。`now >= expiry` 失效。缺少必要隔离、计算契约、批准、有效配额或新鲜证据时剔除。旧范围仅可做被允许的清理。
+- 稳定前缀身份由 Connector 和数据层提供依据。语义分数只提示获准的预取或草稿，不能提升复用权限。按候选分别核算复制、重算、目标验证、排队和干扰的净成本。短请求、精确命中或拥塞直接绕过可选优化。
+- 每一窗口型资源满足 `已消费 + 正在预留 + 各 Cell 可用余额 + 未分配余额 ≤ 硬限`，同一单位只在一格。瞬时资源核对占用、预留、可用与物理上限。对父级、子级和池分别验算，保证额度优先，弹性按策略回收，系统恢复准备金单列。
+- 上限 100、两处各 40、未分配 20。甲已用 15 后失联，剩余 25 不能发给乙。到期停止新用，未知消耗先保守占账。回收瞬时资源须另等释放或隔离证据。重分配要能证明已收回，不能靠更改策略版本重复发放。
+- 每租户独立观测合格产出与尾延迟，按窗口检查等待、饥饿与份额。目的函数只能在满足所有受保护租户约束的候选内优化。跨域总吞吐提高不能抵消其一超限。
 
 ## 3. 候选动作
 
@@ -83,7 +90,7 @@ Reservation  → 条件承诺，可在 deadline/max_queue_wait 门中使用
 旧租约或旧 fencing 都不能发布为 `data_ready_sync`。承诺违约记录为性能事实，不能被
 改写为计算成功或数据正确性事实。
 
-## 5.1 Warp Factor 评估
+### 5.2 Warp Factor 评估
 
 Loom 将候选动作的质量有效产出与基线进行比较，形成 `WarpFactor`。它是调度解释和策略校准的派生事实，不能代替硬约束。
 
@@ -104,7 +111,7 @@ WarpFactor {
 
 Token 工厂可以把合格 Token、TTFT、TPOT、数据就绪和恢复流量纳入估计。Agent 工厂可以把成功任务、JCT、工具等待、恢复次数和副作用风险纳入估计。估计失效时使用保守路径，不改变运行正确性。
 
-## 5.2 Loom 动态性能感知与数据层承诺的联合控制
+### 5.3 Loom 动态性能感知与数据层承诺的联合控制
 
 Loom 自己维护运行时动态性能观测，Data Layer 提供可选的前馈承诺。两者的职责不同。
 
@@ -128,15 +135,13 @@ decision = choose(hard_gate, data_gate, candidate_score, fairness)
 
 动态感知只在提交、阶段边界、批次边界、租约临近到期、SLO 风险升高、节点事件和承诺违约时进行全局评估。逐 Token 路径只保留本地轻量计数器，避免性能监控本身成为热路径瓶颈。
 
-## 5.3 TachyAware 语义路由阶段门
+### 5.4 TachyAware 语义路由阶段门
 
 Loom 在阶段边界签发 `RouteScope`，其中固定租户、RunEpoch、Quantum、候选端点、预算、回退集合、策略版本、环境纪元和有效期。TachyAware 只在该范围内执行热路径候选选择。Loom 不把队列深度、KV 命中或 Warp Factor 直接视为授权事实，也不允许路由器扩大候选集或修改 RunEpoch。
 
 收到 `RouteDecision`、拒绝或性能证据后，Loom 只在安全点更新阶段计划、排空、迁移或回退。Data Layer 的 `Completion`、DataLease 和 fencing 证据必须可关联到 RouteDecision。路由器失联时，已签发且未过期的范围可以继续由 Warp 本地硬门激活，新范围停止发放。
 
 验证任务包含签名范围、跨租户拒绝、旧纪元拒绝、环境纪元变化、承诺违约、预算耗尽、部分完成、幂等重放、取消和回滚。每个任务都必须同时保留安全判读与 TTFT/TPOT/E2E/JCT/Data-Ready Latency 等性能证据。
-
-- v0.7（2026-12-19）：登记 D-E35 TachyAware RouteScope 签发、阶段级反馈和安全/性能双证据门。
 
 ## 6. 大模型参与点
 
@@ -167,20 +172,28 @@ Loom 在阶段边界签发 `RouteScope`，其中固定租户、RunEpoch、Quantu
 
 ```text
 on_run_ready(run):
-  facts = cell.snapshot()
+  scope = authenticate_and_scope(run)
+  facts = cell.scoped_snapshot(scope)
+  require(current(scope, facts) and compatible_plan(run, facts))
   candidates = feasible_actions(run, facts)
   if candidates.empty:
     return explicit_admission_failure_or_verified_fallback(run)
 
   commitments = data_layer.performance_commitments_snapshot(run.data_demands)
   candidates = apply_reservation_feasibility_gate(candidates, commitments)
+  if candidates.empty:
+    return explicit_admission_failure_or_verified_fallback(run)
   scored = [score(action, calibrated_model, run.quality, commitments) for action in candidates]
   decision = argmax(scored)
   demand = to_data_demand(run, decision)
-  bundle = tachy_data.prepare(demand, decision.data_performance_commitment)
-  lease = reserve(decision.resources, run.run_epoch, bounded_ttl)
-  quantum = commit_quantum(decision, lease, bundle.ref)
-  warp.activate(quantum, run.profile)
+  reservation = debit_once_if_current(scope, run, decision)
+  try:
+    bundle = tachy_data.prepare(demand, decision.data_performance_commitment)
+    lease = reserve(decision.resources, run.run_epoch, bounded_ttl)
+    quantum = commit_if_current(scope, decision, lease, bundle.ref, reservation)
+    return warp.activate_after_recheck(quantum, run.profile)
+  on_failure_or_unknown:
+    fence_and_reconcile_attempt_before_refund(run, reservation)
 
 on_failure(quantum):
   tachy_data.cancel_or_settle(quantum.bundle_ref)
@@ -188,19 +201,25 @@ on_failure(quantum):
   record_data_performance_violation_if_needed(quantum)
   choose_verified_fallback_or_requeue(quantum.run_id)
 
-on_runtime_observation(window):
+on_runtime_observation(run, window):
   facts = merge_local_observations(window, completion_facts, commitment_facts)
   if safety_or_correctness_risk(facts):
     return safe_pause_drain_or_fallback(facts)
   candidates = feasible_actions(run, facts)
-  return choose_with_hysteresis_and_fairness(candidates, facts)
+  return propose_for_next_safe_point(candidates, facts)
 ```
 
 ## 9. 可解释记录
 
 每个决策保存候选动作、硬约束拒绝理由、评分输入、策略版本、环境纪元、模型建议及其是否采纳、数据层 PlanBundle 引用、租约、结果和回退原因。决策日志支持确定性重放，不要求重新执行模型即可得到相同模型正文。
 
+本例省略错误类型。所有重试依运行、尝试、预留及代次对账。异步反馈只能触发安全点重判，不能直接授权新阶段。参见 [生态备忘录](https://github.com/tachyos/tachy-ecosystem/blob/main/docs/memo/INFERENCE_CORRECTNESS_AND_TENANCY/INFERENCE_CORRECTNESS_AND_TENANCY_MEMO.md)和[联合计划](https://github.com/tachyos/tachy-ecosystem/blob/main/docs/memo/AI_FACTORY_RUNTIME_ORCHESTRATION/JOINT_DEVELOPMENT_PLAN.md)。
+
 ## 更改记录
+
+- v0.8（2026-12-20）：加入租户份额守恒、重验、预留失败处理和安全点重判，修复二次过滤后空集合。
+
+- v0.7（2026-12-19）：登记 D-E35 TachyAware RouteScope 签发、阶段级反馈和安全/性能双证据门。
 
 - v0.4（2026-12-18）：加入 ReplayFullPrefix 和控制面重新编译候选动作，明确编译不进入推理热路径。
 - v0.6（2026-12-19）：补充 Loom 动态性能感知与 Data Layer 承诺的前馈／反馈联合控制、观测窗口、防抖和安全回退。
