@@ -1,22 +1,46 @@
 # Loom 分层准入与双工厂开发计划
 
-> 文内版本 **v0.1**（2026-12-20）。
+> 文内版本 **v0.3**（2026-12-22）。
 
 **数据安全和性能两手都要抓，两手都要硬，数据安全和性能在我们的生态系统中永远都是第一位重要的。**
 
-本计划补充[架构](ARCHITECTURE.md)和[调度控制律](SCHEDULING.md)，承接 [生态备忘录](https://github.com/tachyos/tachy-ecosystem/blob/main/docs/memo/INFERENCE_CORRECTNESS_AND_TENANCY/INFERENCE_CORRECTNESS_AND_TENANCY_MEMO.md)和[联合计划](https://github.com/tachyos/tachy-ecosystem/blob/main/docs/memo/AI_FACTORY_RUNTIME_ORCHESTRATION/JOINT_DEVELOPMENT_PLAN.md) 的 A 线。工作项均待验收。沿用现有开发与端口规范。
+按生态纪律 D-E38，数据安全与计算正确性是计算的基本前提。Tachy 相对同类系统的竞争优势，只能由同等约束下可复现的端到端性能和计算效率净收益证明。
+
+本计划补充[架构](ARCHITECTURE.md)和[调度控制律](SCHEDULING.md)，承接 [生态备忘录](https://github.com/tachyos/tachy-ecosystem/blob/main/docs/memo/INFERENCE_CORRECTNESS_AND_TENANCY/INFERENCE_CORRECTNESS_AND_TENANCY_MEMO.md)和[联合计划](https://github.com/tachyos/tachy-ecosystem/blob/main/docs/memo/AI_FACTORY_RUNTIME_ORCHESTRATION/JOINT_DEVELOPMENT_PLAN.md) 的 A 线。已有本机参考切片，下列联合能力仍待验收。沿用现有开发与端口规范。
 
 | 步骤 | 交付和代码入口 | 验收与拒绝路径 |
 |---|---|---|
 | L1 · CT0 | 对齐 CT0 规范化意图、授权范围和正确性契约，建立固定时钟及旧格式样例。保留推理双引用 | 缺项目、域或作用域的旧输入只能留在明确受限的原场景。未声明精度、变体或隔离能力不能进入新路径 |
-| L2 · CT2 | `crates/loom-core/src/lib.rs` 的 `Cell.submissions` 从全局字符串集合改为租户键至意图、归属和结果的原子登记。所有 Run 查询、日志恢复和迁移同样验权。维护并校验分域活动计数，替换全量遍历 | CT-T04 并发首提、同键改参、跨租户同键、同租户跨项目、降权重试、故障重放。不得重复创建、泄露或多扣。旧键无可信归属时隔离迁移 |
+| L2 · CT2 | `crates/loom-core/src/admission.rs` 已按租户维护提交键，`submit_scoped` 区分 `Created` 和 `Replayed`。把原子登记、归属和活动计数延伸至持久恢复与迁移。查询和重放重新验权 | CT-T04 并发首提、同键改参、跨租户同键、同租户跨项目、降权重试、故障重放。不得重复创建、泄露或多扣。旧键无可信归属时隔离迁移 |
 | L3 · CT2 | Factory 发行带期限的资源份额，Cell 本地预留，根预算约束子调用。冻结、缩额、失联和跨 Cell 迁移保留在途账 | CT-T05、08、11。模拟双 Cell 断连、时钟偏差、重复确认、取消与代次切换，逐事件校验所有维度守恒，未经确认释放不得再次分配 |
-| L4 · CT2 | `Scheduler::choose` 与 `warp_adapter` 消费 CT1 的真实事实和 Infer 计划，签发有限 RouteScope，接收 Aware 与 Warp 的独立重验结果 | CT-T01–03、05、06、12。空候选、错域、过期、受拒 Prefill 无 Decode。草稿验证前无输出，可选提示丢失仍可走同基线 |
+| L4 · CT2 | `Scheduler::choose_inference` 与 `warp_adapter` 消费 CT1 的真实事实和 Infer 计划，签发有限 RouteScope，接收 Aware 与 Warp 的独立重验结果 | CT-T01–03、05、06、12。空候选、错域、过期、受拒 Prefill 无 Decode。草稿验证前无输出，可选提示丢失仍可走同基线 |
 | L5 · CT2–4 | `facts.rs` 中 `UsageRecord` 补全范围和评价关联。分开数据完成、结果提交、工具意图与不确定回执，按版本增量结算并投影 Console | CT-T07、09、10。无回执不自动重投，迟到评价不重算消耗。切换项目后旧结果不可见，停机后可追偿 |
 | L6 · CT5 | CT4 十一项验证通过后，对照四种调度输入及 A–F。固定模型、策略、负载与总资源，分租户统计等待、预留、热路径 CPU、有效产出和尾延迟 | 任何受保护租户未证非退化时维持已验证基线。撤销新签发，围栏旧尝试并对账，保留日志与修订 |
 
 每步提交样例输入、策略和计划版本、独立预期、实际事件、拒绝原因及回滚轨迹。先做本机确定性并发与重放，再做回环服务、Mac 与 Spark 分设备验收。两节点证据不代表多 Cell 一致性或大规模公平性。
 
+## 从进程内 Cell 到一份可恢复的服务
+
+[多机服务联合计划](https://github.com/tachyos/tachy-ecosystem/blob/main/docs/CELL_SERVICE_DEVELOPMENT_PLAN.md) · CELL-02、CELL-05、CELL-06、CELL-07、CELL-11　见[本仓架构](ARCHITECTURE.md)。以下为待验工作。
+
+现有 `crates/loom-core/src/` 下的 `admission.rs`、`quota.rs` 和 `warp_adapter.rs` 分别提供本地归属、原预算与执行交接。先保留这些回归，再按[调度设计 §2](SCHEDULING.md)扩展。当前本地路径不能证明多机决定持久化。
+
+| 顺序 | 写集与依赖 | 可复验的退出条件 |
+|---|---|---|
+| L1、L3 先验算 | 接 Infer 的布局清单和有界份额。以四机与八机候选生成冲突集合，保留设备、共享出口及故障域 | 总量够但跨域拼组、单 rank 溢出、重复设备都不计容量。用八节点穷举对照候选生成与贪心选择 |
+| L2、L3 再接组决定 | 分开 Cell 任期、组代次和 RunEpoch。联调 Warp 按原尝试记录预留、决定、开放、停发与回收 | 提交前后各断一次，查询结果未知则不重发。缺任一成员零新增激活。旧回执迟到、两端争一个槽、缩额时逐维守恒 |
+| L4、L5 接两类请求 | 先跑受限本地路径，再以 CT1 的真实可见性和 Aware 的有界候选替换模拟。记录阶段最早可用槽、数据可用、实际开工和完成 | 相同部署服务多个 Run 时不重复扣权重。阻塞任务回填不侵占承诺。Agent 暂停后核实旧意图，Token 换代后无重复发布 |
+| L6 评估后启用 | 固定租户份额和到达轨迹，复用同批候选，分开验证提前准备与精细选址 | 同时报等待、热路径耗时、误拒、废弃字节和每设备小时合格产出。逐项关闭后可恢复原调度与原账 |
+
+按[调度设计 §6.1](SCHEDULING.md)将学习策略作为独立可选对照，先完成规则与分位数基线。第一批只用固定时钟与合成事件。下一批重启独立进程，证明旧权威失效和决定可查，再申请真实设备交接。
+
+## 性能验收与交付边界
+
+L6 按[架构 §1.4](ARCHITECTURE.md)选取等价的现有调度组合，同时保留[四种输入对照](VALIDATION.md)。在相同根任务和工具时序下，记录每个阶段的原地继续方案、实际动作、原始估计和最终代价。若收益只来自排挤其他受保护租户，或扣除状态恢复、失败和控制面开销后没有净改善，保留已验证的原调度策略。供复验的材料包括脱敏到达轨迹、租户预算、版本化策略、原始观测与按租户分组的结果。
+
 ## 更改记录
+
+- v0.3（2026-12-22）　修正分域提交与推理选路的代码入口，拆分布局、整组恢复、轻量派发和收益验证。
+- v0.2（2026-12-20）：按 D-E38 补充 L6 现有调度组合对照、分租户核算与停用条件。
 
 - v0.1（2026-12-20）：建立租户提交、分层额度、执行重验、结算和双工厂测试工作项。

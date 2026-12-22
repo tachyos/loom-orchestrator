@@ -4,6 +4,8 @@
 //! metadata only. They do not carry model text, device pointers, secrets, or
 //! data-plane buffers.
 
+pub mod quality;
+
 use crate::{LoomError, Run};
 use serde::{Deserialize, Serialize};
 
@@ -108,6 +110,8 @@ impl Completion {
     }
 }
 
+/// Legacy completion-local usage. Raw accepted units are not a quality verdict.
+/// Use [`quality::QualityLedger`] for scoped, attempt-level settlement.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UsageRecord {
     pub usage_id: String,

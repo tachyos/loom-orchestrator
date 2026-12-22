@@ -1,6 +1,6 @@
 # Tachy Web 控制台与模型控制接口设计
 
-> 文内版本 **v0.5**（2026-12-20）。
+> 文内版本 **v0.6**（2026-12-22）。
 > 文档定位：面向 Token 工厂、Agent 工厂、Loom Orchestrator 和 Warp Runtime 的管理、观察、监督与控制面设计。
 > 核心约束：数据安全和计算性能同时保持最高优先级。控制台、模型建议和观测系统不能成为推理数据面的同步依赖。
 
@@ -81,6 +81,12 @@ Console UI 提供以下工作区
 - 性能对照和实验报告
 
 界面默认只展示经过脱敏和权限过滤的引用、摘要和指标。模型正文、工具原文、密钥、物理地址、GPU 指针、QP、文件描述符和节点私有句柄不得进入浏览器状态。
+
+#### 从 Loom 读取集群影响（目标）
+
+Loom 按授权范围提供带时窗的服务清单、组成员代次、整组决定、接单资格、待核销份额和阶段尝试关联。一个 Run 跨两个组恢复时，保留旧组的原尝试、消耗和已提交范围。仅在新尝试实际获准后显示接管。服务状态与请求状态分别投影，不能从可见设备总数估计完整副本。
+
+Console 按[集群运维设计](https://github.com/tachyos/tachy-console/blob/main/docs/CLUSTER_OPERATIONS_ARCHITECTURE.md)把这些事实与 Warp 的节点回执和 Control 的共享路径关联。排空预览同时展示影响的完整组、受阻阶段和剩余服务下限。任何关键修订变化都须重算并重新核准。模型可解释差异，不能替代 Loom 的仲裁或 Warp 的执行回执。
 
 ### 2.2 Console API
 
@@ -381,6 +387,8 @@ ModelAdvice
 
 ## 8. 开发阶段
 
+下列 C0 起的条目保留本仓的初始划分。跨仓实施和验收按 [Console 开发计划 §8](https://github.com/tachyos/tachy-console/blob/main/docs/DEV_PLAN.md)与 [Loom 开发计划](DEV_PLAN.md)衔接。先交带归属的只读投影，再接预览、审批、执行和核销。
+
 ### C0 控制契约
 
 - 定义 `ControlCommand`、`ControlProposal`、`ApprovalDecision`、`ModelAdvice` 和 `AuditEvent`
@@ -470,6 +478,7 @@ ModelAdvice
 
 ## 更改记录
 
+- v0.6（2026-12-22）　明确 Loom 向 Console 提供的服务容量、任务尝试与排空预览事实，衔接现行控制台计划。
 - v0.5（2026-12-20）：对齐双人批准、租户内幂等和 Console 多租户管理交付范围。
 
 - v0.4（2026-12-18）：加入 TachyInfer InferPlan、BackendVariant 和框架证据审阅。

@@ -3,6 +3,10 @@
 use crate::{LoomError, Run, RunState};
 use serde::{Deserialize, Serialize};
 
+mod effect;
+pub(crate) use effect::ToolLedger;
+pub use effect::{ToolAction, ToolCall, ToolEvidence, ToolGrant, ToolRecovery, ToolRecoveryGrant};
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentLimits {
     pub max_depth: u32,
@@ -109,27 +113,7 @@ impl ToolRun {
     }
 
     pub fn transition(&mut self, next: ToolRunState) -> Result<(), LoomError> {
-        let valid = matches!(
-            (&self.state, &next),
-            (ToolRunState::IntentPersisted, ToolRunState::LeaseAcquired)
-                | (ToolRunState::LeaseAcquired, ToolRunState::Executing)
-                | (ToolRunState::Executing, ToolRunState::OutcomePersisted)
-                | (ToolRunState::Executing, ToolRunState::Uncertain)
-                | (ToolRunState::Executing, ToolRunState::Failed)
-                | (ToolRunState::OutcomePersisted, ToolRunState::Published)
-                | (ToolRunState::OutcomePersisted, ToolRunState::Uncertain)
-                | (ToolRunState::Published, ToolRunState::Released)
-                | (ToolRunState::Uncertain, ToolRunState::Released)
-                | (ToolRunState::Failed, ToolRunState::Released)
-        );
-        if valid {
-            self.state = next;
-            Ok(())
-        } else {
-            Err(LoomError::ConstraintViolation(
-                "invalid tool-run transition".into(),
-            ))
-        }
+        self.state.transition(next)
     }
 
     pub fn assert_parent_epoch(&self, parent: &Run) -> Result<(), LoomError> {
@@ -150,6 +134,32 @@ impl ToolRun {
             ));
         }
         Ok(())
+    }
+}
+
+impl ToolRunState {
+    fn transition(&mut self, next: ToolRunState) -> Result<(), LoomError> {
+        let valid = matches!(
+            (&*self, &next),
+            (ToolRunState::IntentPersisted, ToolRunState::LeaseAcquired)
+                | (ToolRunState::LeaseAcquired, ToolRunState::Executing)
+                | (ToolRunState::Executing, ToolRunState::OutcomePersisted)
+                | (ToolRunState::Executing, ToolRunState::Uncertain)
+                | (ToolRunState::Executing, ToolRunState::Failed)
+                | (ToolRunState::OutcomePersisted, ToolRunState::Published)
+                | (ToolRunState::OutcomePersisted, ToolRunState::Uncertain)
+                | (ToolRunState::Published, ToolRunState::Released)
+                | (ToolRunState::Uncertain, ToolRunState::Released)
+                | (ToolRunState::Failed, ToolRunState::Released)
+        );
+        if valid {
+            *self = next;
+            Ok(())
+        } else {
+            Err(LoomError::ConstraintViolation(
+                "invalid tool-run transition".into(),
+            ))
+        }
     }
 }
 

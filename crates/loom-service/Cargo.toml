@@ -12,4 +12,4 @@ path = "src/main.rs"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 loom-core = { path = "../loom-core" }
-tachy-contract-ref = { path = "../../../tachy-common/rs/contract-ref" }
+tachy-control-http = { path = "../../../tachy-common/rs/control-http" }

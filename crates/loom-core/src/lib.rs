@@ -7,12 +7,14 @@
 #![forbid(unsafe_code)]
 
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
 use std::fmt;
 
+mod admission;
+pub use admission::{Admission, Cell, Submission};
 pub mod agent;
 pub mod facts;
 pub use agent::{AgentLimits, AgentRunState, ToolRun, ToolRunState};
+pub mod quota;
 pub mod simulation;
 pub mod warp_adapter;
 pub use facts::{
@@ -48,6 +50,8 @@ pub enum RunState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LoomError {
     DuplicateSubmission,
+    AdmissionDenied,
+    SubmissionConflict,
     DuplicateRunId,
     DuplicateQuantum,
     UnknownRun,
@@ -66,11 +70,13 @@ pub enum LoomError {
 /// Shared control-plane gate used by local provider adapters. It performs no
 /// scheduling and never enters a data-plane queue.
 pub fn validate_inference_contract_refs(plan: &str, backend: &str) -> Result<(), LoomError> {
-    if tachy_contract_ref::ContractRef::parse_typed(plan, "tachy-infer", "infer-plan").is_err()
-        || tachy_contract_ref::ContractRef::parse_typed(
+    if tachy_contract_ref::ContractRef::parse_versioned(plan, "tachy-infer", "infer-plan", "v1")
+        .is_err()
+        || tachy_contract_ref::ContractRef::parse_versioned(
             backend,
             "tachy-infer",
             "backend-variant",
+            "v1",
         )
         .is_err()
     {
@@ -82,6 +88,8 @@ pub fn validate_inference_contract_refs(plan: &str, backend: &str) -> Result<(),
 impl fmt::Display for LoomError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::AdmissionDenied => write!(f, "submission not authorized"),
+            Self::SubmissionConflict => write!(f, "submission intent conflict"),
             Self::DuplicateSubmission => write!(f, "duplicate submission key"),
             Self::DuplicateRunId => write!(f, "duplicate run id"),
             Self::DuplicateQuantum => write!(f, "duplicate quantum id"),
@@ -119,6 +127,7 @@ impl fmt::Display for LoomError {
 impl std::error::Error for LoomError {}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RootBudget {
     pub gpu_seconds: f64,
     pub max_children: u32,
@@ -128,12 +137,14 @@ pub struct RootBudget {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ProfileRef {
     pub id: String,
     pub revision: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Run {
     pub run_id: String,
     pub kind: RunKind,
@@ -217,13 +228,18 @@ impl Run {
                 to: RunState::Queued,
             });
         }
-        self.run_epoch = self.run_epoch.saturating_add(1);
+        self.run_epoch = self
+            .run_epoch
+            .checked_add(1)
+            .ok_or_else(|| LoomError::ConstraintViolation("run epoch exhausted".into()))?;
         self.state = RunState::Queued;
         Ok(self.run_epoch)
     }
 
     pub fn check_budget(&self) -> Result<(), LoomError> {
-        if self.children > self.root_budget.max_children
+        if !self.root_budget.gpu_seconds.is_finite()
+            || self.root_budget.gpu_seconds < 0.0
+            || self.children > self.root_budget.max_children
             || self.inflight_tools > self.root_budget.max_inflight_tools
             || self.event_bytes > self.root_budget.max_event_bytes
             || self.state_bytes > self.root_budget.max_state_bytes
@@ -249,6 +265,7 @@ pub enum CandidateAction {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct HardConstraint {
     pub name: String,
     pub passed: bool,
@@ -274,6 +291,7 @@ impl HardConstraint {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct WarpFactor {
     pub value: f64,
     pub baseline_ref: String,
@@ -300,6 +318,7 @@ impl WarpFactor {
 /// DataObjectRef, DataDemand, DataLease and Completion. Loom stores only this
 /// bounded reference so a stale or forged estimate cannot become a data fact.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DataPerformanceCommitment {
     pub commitment_ref: String,
     pub demand_ref: String,
@@ -334,6 +353,30 @@ pub enum DataPerformanceClass {
 }
 
 impl DataPerformanceCommitment {
+    /// Additional CT2 checks on an already authenticated local projection.
+    /// The v1 digest is the SHA-256 named by the typed reference.
+    fn versioned(&self) -> bool {
+        use tachy_contract_ref::{ContractRef, is_sha256, valid_identifier};
+        ContractRef::parse_versioned(
+            &self.commitment_ref,
+            "tachy-data",
+            "data-performance-commitment",
+            "v1",
+        )
+        .is_ok_and(|r| r.digest() == self.commitment_digest)
+            && ContractRef::parse_versioned(&self.demand_ref, "tachy-data", "data-demand", "v1")
+                .is_ok()
+            && is_sha256(&self.preconditions_digest)
+            && [
+                &self.evidence_ref,
+                &self.signature_ref,
+                &self.verification_ref,
+                &self.calibration_ref,
+            ]
+            .iter()
+            .all(|s| valid_identifier(s))
+    }
+
     pub fn is_usable(&self, environment_epoch: u64, now_ms: u64) -> bool {
         !self.commitment_ref.is_empty()
             && !self.demand_ref.is_empty()
@@ -357,6 +400,7 @@ impl DataPerformanceCommitment {
 /// DataPerformanceCommitment, because it describes what the whole execution
 /// system observed rather than what the Data Layer promised in advance.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RuntimePerformanceWindow {
     pub window_ref: String,
     pub run_id: String,
@@ -395,6 +439,7 @@ impl RuntimePerformanceWindow {
             && self.environment_epoch == environment_epoch
             && self.policy_revision == policy_revision
             && self.window_start_ms < self.window_end_ms
+            && self.window_end_ms <= now_ms
             && self.sample_count > 0
             && self.error_rate.is_finite()
             && (0.0..=1.0).contains(&self.error_rate)
@@ -464,59 +509,27 @@ impl ScheduleCandidate {
             })
     }
 
-    fn hard_constraints_pass(
-        &self,
-        run_epoch: u64,
-        environment_epoch: u64,
-        policy_revision: &str,
-        now_ms: u64,
-    ) -> bool {
-        let commitment_ok = if self.require_data_performance_reservation {
-            self.usable_data_performance_commitment(environment_epoch, now_ms)
-                .map(|claim| matches!(claim.class, DataPerformanceClass::Reservation))
-                .unwrap_or(false)
-        } else {
-            true
-        };
-        self.run_epoch == run_epoch
-            && self.environment_epoch == environment_epoch
-            && self.constraints.iter().all(|constraint| constraint.passed)
-            && commitment_ok
-            && self
-                .warp_factor
-                .is_usable(environment_epoch, policy_revision, now_ms)
-    }
-
-    fn effective_score(
-        &self,
-        run_id: &str,
-        environment_epoch: u64,
-        policy_revision: &str,
-        now_ms: u64,
-    ) -> f64 {
-        let data_penalty = self
-            .usable_data_performance_commitment(environment_epoch, now_ms)
-            .map(|claim| claim.calibrated_penalty)
-            .unwrap_or(0.0);
-        let runtime_penalty = self
-            .runtime_performance_window
-            .as_ref()
-            .filter(|window| {
-                window.is_usable(
-                    run_id,
-                    self.run_epoch,
-                    environment_epoch,
-                    policy_revision,
-                    now_ms,
-                )
-            })
-            .map(|window| window.calibrated_penalty)
-            .unwrap_or(0.0);
-        self.warp_factor.value - data_penalty - runtime_penalty
+    fn matches_operation(&self, op: &AuthorizedInference<'_>) -> bool {
+        use tachy_contract_ref::valid_identifier;
+        self.inference_plan_ref.as_deref() == Some(op.inference_plan_ref)
+            && self.backend_variant_ref.as_deref() == Some(op.backend_variant_ref)
+            && self.required_data_layout.as_deref() == Some(op.layout)
+            && self.data_demand_ref.as_deref() == Some(op.data_demand_ref)
+            && !self.constraints.is_empty()
+            && self.constraints.iter().all(|c| valid_identifier(&c.name))
+            && valid_identifier(&self.id)
+            && valid_identifier(&self.warp_factor.baseline_ref)
+            && !matches!(
+                self.action,
+                CandidateAction::RejectOrDegrade
+                    | CandidateAction::SuspendAndRelease
+                    | CandidateAction::CompileOrRecompileInControlPlane
+            )
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ScheduleDecision {
     pub decision_id: String,
     pub run_id: String,
@@ -546,22 +559,21 @@ pub struct ScheduleDecision {
 }
 
 impl ScheduleDecision {
-    /// A model execution may not reach Warp with only half of its immutable
-    /// inference evidence. Agent and tool decisions can omit these fields.
+    /// Empty pairs can occur in a planning preview. The activation gate
+    /// requires both references for inference and forbids either on tools.
     pub fn validate_for_run_kind(&self, kind: RunKind) -> Result<(), LoomError> {
-        if matches!(kind, RunKind::Inference)
-            && (self.inference_plan_ref.is_none() != self.backend_variant_ref.is_none())
-        {
-            return Err(LoomError::MissingInferenceReferences);
+        match (
+            kind,
+            self.inference_plan_ref.as_deref(),
+            self.backend_variant_ref.as_deref(),
+        ) {
+            (_, None, None) => Ok(()),
+            (RunKind::Inference, Some(plan), Some(backend)) => {
+                validate_inference_contract_refs(plan, backend)
+            }
+            (RunKind::Inference, _, _) => Err(LoomError::MissingInferenceReferences),
+            _ => Err(LoomError::InvalidInferenceReference),
         }
-        if matches!(kind, RunKind::Inference)
-            && let (Some(plan), Some(backend)) =
-                (&self.inference_plan_ref, &self.backend_variant_ref)
-            && validate_inference_contract_refs(plan, backend).is_err()
-        {
-            return Err(LoomError::InvalidInferenceReference);
-        }
-        Ok(())
     }
 }
 
@@ -582,7 +594,28 @@ pub struct Scheduler {
     pub environment_epoch: u64,
 }
 
+/// Operation pinned by the trusted, current Infer and data authorities. No
+/// wire representation. The caller must supply independently verified claims,
+/// a fresh revocation cursor, and a validated set of resource candidates.
+/// Optional estimates never stand in for a required reservation.
+#[derive(Clone, Copy)]
+pub struct AuthorizedInference<'a> {
+    pub admission: &'a Admission<'a>,
+    pub run_epoch: u64,
+    pub environment_epoch: u64,
+    pub max_data_queue_wait_ms: Option<u64>,
+    pub current_revocation_epoch: u64,
+    pub inference_plan_ref: &'a str,
+    pub backend_variant_ref: &'a str,
+    pub data_demand_ref: &'a str,
+    pub layout: &'a str,
+    pub expires_at_ms: u64,
+    pub require_reservation: bool,
+    pub commitment: Option<&'a DataPerformanceCommitment>,
+}
+
 impl Scheduler {
+    /// The preview keeps the historical local examples readable.
     pub fn choose(
         &self,
         run: &Run,
@@ -590,33 +623,153 @@ impl Scheduler {
         candidates: &[ScheduleCandidate],
         now_ms: u64,
     ) -> Result<ScheduleDecision, LoomError> {
-        let feasible = candidates
-            .iter()
-            .filter(|candidate| {
-                candidate.hard_constraints_pass(
-                    run.run_epoch,
-                    self.environment_epoch,
-                    &self.policy_revision,
-                    now_ms,
-                )
+        self.rank(run, decision_id.into(), candidates.iter(), None, now_ms)
+    }
+
+    /// CT2 inference only. Re-check the run in its owning Cell. The caller
+    /// cannot replace the current run with a deserialized or stale copy.
+    pub fn choose_inference(
+        &self,
+        cell: &Cell,
+        run_id: &str,
+        decision_id: &str,
+        authorized: &AuthorizedInference<'_>,
+        candidates: &[ScheduleCandidate],
+        now_ms: u64,
+    ) -> Result<ScheduleDecision, LoomError> {
+        self.choose_scoped(
+            cell,
+            run_id,
+            decision_id,
+            authorized,
+            candidates.iter(),
+            now_ms,
+        )
+    }
+
+    // A narrower stage may exclude incompatible actions before scoring.
+    // Share all admission, reservation and freshness checks with CT2.
+    fn choose_scoped<'a>(
+        &self,
+        cell: &Cell,
+        run_id: &str,
+        decision_id: &str,
+        authorized: &AuthorizedInference<'_>,
+        candidates: impl Iterator<Item = &'a ScheduleCandidate>,
+        now_ms: u64,
+    ) -> Result<ScheduleDecision, LoomError> {
+        use tachy_contract_ref::{ContractRef, valid_identifier};
+        let run = cell.run_scoped(
+            run_id,
+            authorized.admission,
+            authorized.current_revocation_epoch,
+            now_ms,
+        )?;
+        if run.kind != RunKind::Inference
+            || run.run_epoch != authorized.run_epoch
+            || self.environment_epoch != authorized.environment_epoch
+            || !matches!(run.state, RunState::Queued | RunState::Active)
+            || self.environment_epoch == 0
+            || self.policy_revision != authorized.admission.scope.policy_revision
+            || !valid_identifier(decision_id)
+            || !valid_identifier(authorized.layout)
+            || !valid_identifier(authorized.data_demand_ref)
+            || ContractRef::parse_versioned(
+                authorized.data_demand_ref,
+                "tachy-data",
+                "data-demand",
+                "v1",
+            )
+            .is_err()
+            || now_ms >= authorized.expires_at_ms
+        {
+            return Err(LoomError::AdmissionDenied);
+        }
+        run.check_budget()?;
+        validate_inference_contract_refs(
+            authorized.inference_plan_ref,
+            authorized.backend_variant_ref,
+        )?;
+        self.rank(
+            run,
+            decision_id.into(),
+            candidates,
+            Some(authorized),
+            now_ms,
+        )
+    }
+
+    fn rank<'a>(
+        &self,
+        run: &Run,
+        decision_id: String,
+        candidates: impl Iterator<Item = &'a ScheduleCandidate>,
+        op: Option<&AuthorizedInference<'_>>,
+        now_ms: u64,
+    ) -> Result<ScheduleDecision, LoomError> {
+        // Evaluate each candidate exactly once. Preserve last-on-tie behavior.
+        let (selected, claim, feedback, _) = candidates
+            .filter_map(|c| {
+                if c.run_epoch != run.run_epoch
+                    || c.environment_epoch != self.environment_epoch
+                    || !c.constraints.iter().all(|x| x.passed)
+                    || !c.warp_factor.is_usable(
+                        self.environment_epoch,
+                        &self.policy_revision,
+                        now_ms,
+                    )
+                    || op.is_some_and(|a| !c.matches_operation(a))
+                {
+                    return None;
+                }
+                let claim = c
+                    .usable_data_performance_commitment(self.environment_epoch, now_ms)
+                    .filter(|claim| {
+                        op.is_none_or(|a| {
+                            a.commitment == Some(*claim)
+                                && claim.versioned()
+                                && a.max_data_queue_wait_ms
+                                    .is_none_or(|m| claim.max_queue_wait_ms <= m)
+                        })
+                    });
+                if (c.require_data_performance_reservation
+                    || op.is_some_and(|a| a.require_reservation))
+                    && !claim.is_some_and(|v| v.class == DataPerformanceClass::Reservation)
+                {
+                    return None;
+                }
+                let feedback = c.runtime_performance_window.as_ref().filter(|w| {
+                    w.is_usable(
+                        &run.run_id,
+                        run.run_epoch,
+                        self.environment_epoch,
+                        &self.policy_revision,
+                        now_ms,
+                    )
+                });
+                let score = c.warp_factor.value
+                    - claim.map_or(0., |v| v.calibrated_penalty)
+                    - feedback.map_or(0., |w| w.calibrated_penalty);
+                score.is_finite().then_some((c, claim, feedback, score))
             })
-            .max_by(|left, right| {
-                left.effective_score(
-                    &run.run_id,
-                    self.environment_epoch,
-                    &self.policy_revision,
-                    now_ms,
-                )
-                .total_cmp(&right.effective_score(
-                    &run.run_id,
-                    self.environment_epoch,
-                    &self.policy_revision,
-                    now_ms,
-                ))
-            });
-        let selected = feasible.ok_or(LoomError::EmptyCandidates)?;
+            .max_by(|a, b| a.3.total_cmp(&b.3))
+            .ok_or(LoomError::EmptyCandidates)?;
+        let mut factor = selected.warp_factor.clone();
+        if let Some(a) = op {
+            factor.expires_at_ms = factor
+                .expires_at_ms
+                .min(a.expires_at_ms)
+                .min(a.admission.expires_at_ms);
+            // A conditional reservation gates the stage itself. An optional
+            // estimate only affects the score and cannot narrow authority.
+            if selected.require_data_performance_reservation || a.require_reservation {
+                factor.expires_at_ms = factor
+                    .expires_at_ms
+                    .min(claim.ok_or(LoomError::AdmissionDenied)?.expires_at_ms);
+            }
+        }
         Ok(ScheduleDecision {
-            decision_id: decision_id.into(),
+            decision_id,
             run_id: run.run_id.clone(),
             run_epoch: run.run_epoch,
             action: selected.action.clone(),
@@ -624,101 +777,21 @@ impl Scheduler {
             environment_epoch: self.environment_epoch,
             policy_revision: self.policy_revision.clone(),
             hard_constraints: selected.constraints.clone(),
-            warp_factor: selected.warp_factor.clone(),
+            warp_factor: factor,
             inference_plan_ref: selected.inference_plan_ref.clone(),
             backend_variant_ref: selected.backend_variant_ref.clone(),
-            data_performance_commitment: selected
-                .usable_data_performance_commitment(self.environment_epoch, now_ms)
-                .cloned(),
+            data_performance_commitment: claim.cloned(),
             data_demand_ref: selected.data_demand_ref.clone(),
             required_data_layout: selected.required_data_layout.clone(),
-            max_data_queue_wait_ms: selected.max_data_queue_wait_ms,
-            runtime_performance_window: selected.runtime_performance_window.clone(),
-            require_data_performance_reservation: selected.require_data_performance_reservation,
+            max_data_queue_wait_ms: selected
+                .max_data_queue_wait_ms
+                .into_iter()
+                .chain(op.and_then(|a| a.max_data_queue_wait_ms))
+                .min(),
+            runtime_performance_window: feedback.cloned(),
+            require_data_performance_reservation: selected.require_data_performance_reservation
+                || op.is_some_and(|a| a.require_reservation),
         })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct Cell {
-    pub cell_id: String,
-    pub tenant_max_concurrent: HashMap<String, u32>,
-    pub runs: HashMap<String, Run>,
-    submissions: HashSet<String>,
-}
-
-impl Cell {
-    pub fn new(cell_id: impl Into<String>) -> Self {
-        Self {
-            cell_id: cell_id.into(),
-            tenant_max_concurrent: HashMap::new(),
-            runs: HashMap::new(),
-            submissions: HashSet::new(),
-        }
-    }
-
-    pub fn submit(&mut self, run: Run) -> Result<(), LoomError> {
-        if !self.submissions.insert(run.submission_key.clone()) {
-            return Err(LoomError::DuplicateSubmission);
-        }
-        if self.runs.contains_key(&run.run_id) {
-            self.submissions.remove(&run.submission_key);
-            return Err(LoomError::DuplicateRunId);
-        }
-        let active = self
-            .runs
-            .values()
-            .filter(|existing| {
-                existing.tenant_id == run.tenant_id
-                    && matches!(
-                        existing.state,
-                        RunState::Queued
-                            | RunState::Active
-                            | RunState::Pausing
-                            | RunState::Suspended
-                    )
-            })
-            .count() as u32;
-        if let Some(limit) = self.tenant_max_concurrent.get(&run.tenant_id)
-            && active >= *limit
-        {
-            self.submissions.remove(&run.submission_key);
-            return Err(LoomError::TenantLimitReached);
-        }
-        let run_id = run.run_id.clone();
-        self.runs.insert(run_id, run);
-        Ok(())
-    }
-
-    pub fn transition(
-        &mut self,
-        run_id: &str,
-        expected_epoch: u64,
-        next: RunState,
-    ) -> Result<(), LoomError> {
-        let run = self.runs.get_mut(run_id).ok_or(LoomError::UnknownRun)?;
-        if run.run_epoch != expected_epoch {
-            return Err(LoomError::StaleEpoch {
-                expected: run.run_epoch,
-                actual: expected_epoch,
-            });
-        }
-        run.transition(next)
-    }
-
-    pub fn migrate(&mut self, run_id: &str, expected_epoch: u64) -> Result<u64, LoomError> {
-        let run = self.runs.get_mut(run_id).ok_or(LoomError::UnknownRun)?;
-        if run.run_epoch != expected_epoch {
-            return Err(LoomError::StaleEpoch {
-                expected: run.run_epoch,
-                actual: expected_epoch,
-            });
-        }
-        run.migrate()
-    }
-
-    pub fn run(&self, run_id: &str) -> Option<&Run> {
-        self.runs.get(run_id)
     }
 }
 
@@ -1247,5 +1320,15 @@ mod tests {
                 .map(|window| window.window_ref.as_str()),
             Some("window-1")
         );
+    }
+
+    #[test]
+    fn legacy_local_submit_is_tenant_keyed() {
+        let mut cell = Cell::new("cell");
+        cell.submit(run()).unwrap();
+        let mut other = run();
+        other.tenant_id = "tenant-b".into();
+        other.run_id = "run-2".into();
+        assert_eq!(cell.submit(other), Ok(()));
     }
 }

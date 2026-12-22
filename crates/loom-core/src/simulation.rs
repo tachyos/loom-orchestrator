@@ -62,7 +62,7 @@ impl EventJournal {
         let run_id = run_id.into();
         let sequence = self.next_sequence.get(&run_id).copied().unwrap_or(0);
         if let RunEventKind::EpochBumped { from, to } = &kind
-            && (*to != from.saturating_add(1) || *from != run_epoch.saturating_sub(1))
+            && (from.checked_add(1) != Some(*to) || run_epoch != *to)
         {
             return Err(LoomError::ConstraintViolation(
                 "epoch bump is not contiguous".into(),
@@ -125,7 +125,10 @@ pub fn replay_run(mut run: Run, events: &[RunEvent]) -> Result<Run, LoomError> {
                 run.transition(to.clone())?;
             }
             RunEventKind::EpochBumped { from, to } => {
-                if *from != run.run_epoch || *to != from.saturating_add(1) {
+                if *from != run.run_epoch
+                    || Some(*to) != from.checked_add(1)
+                    || event.run_epoch != *to
+                {
                     return Err(LoomError::StaleEpoch {
                         expected: run.run_epoch,
                         actual: *from,
@@ -182,7 +185,10 @@ impl ExecutionQuantum {
                 "quantum is not proposed".into(),
             ));
         }
-        self.expires_at_ms = now_ms.saturating_add(ttl_ms);
+        self.expires_at_ms = now_ms
+            .checked_add(ttl_ms)
+            .filter(|end| *end > now_ms)
+            .ok_or_else(|| LoomError::ConstraintViolation("invalid quantum lease window".into()))?;
         self.state = QuantumState::Reserved;
         Ok(())
     }
@@ -237,7 +243,10 @@ impl ExecutionQuantum {
     }
 }
 
-#[derive(Debug, Clone)]
+/// Owns one Cell and cannot be cloned into a second tool dispatch authority.
+/// Use `cell.run_scoped(...).cloned()` for an authenticated run snapshot or
+/// `replay_run` for a detached projection of the legacy simulation journal.
+#[derive(Debug)]
 pub struct LocalOrchestrator {
     pub clock: MockClock,
     pub cell: crate::Cell,
@@ -454,6 +463,43 @@ mod tests {
             replay_run(initial, &events),
             Err(LoomError::ConstraintViolation(_))
         ));
+    }
+
+    #[test]
+    fn invalid_epoch_and_lease_windows_are_not_repaired() {
+        for (now, ttl) in [(10, 0), (u64::MAX - 1, 2), (u64::MAX, 1)] {
+            let mut q = ExecutionQuantum::proposed("q", "run-1", 0, "lease");
+            assert!(q.reserve(now, ttl).is_err());
+            assert_eq!(q.state, QuantumState::Proposed);
+            assert_eq!(q.expires_at_ms, 0);
+        }
+        let mut journal = EventJournal::default();
+        for (from, to, epoch) in [(0, 1, 0), (u64::MAX, u64::MAX, u64::MAX)] {
+            let kind = RunEventKind::EpochBumped { from, to };
+            assert!(
+                journal
+                    .append("run-1", epoch, 100, kind.clone(), None)
+                    .is_err()
+            );
+            assert!(journal.events().is_empty());
+            let mut initial = run();
+            initial.run_epoch = from;
+            let event = RunEvent {
+                run_id: "run-1".into(),
+                run_epoch: epoch,
+                sequence: 0,
+                observed_at_ms: 100,
+                kind,
+                reason: None,
+            };
+            assert!(replay_run(initial, &[event]).is_err());
+        }
+        let mut exhausted = run();
+        exhausted.run_epoch = u64::MAX;
+        exhausted.state = RunState::Suspended;
+        assert!(exhausted.migrate().is_err());
+        assert_eq!(exhausted.state, RunState::Suspended);
+        assert_eq!(exhausted.run_epoch, u64::MAX);
     }
 
     #[test]

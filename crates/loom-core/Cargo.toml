@@ -4,7 +4,11 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+authorized-route = ["dep:tachy-aware-core"]
+
 [dependencies]
+tachy-aware-core = { path = "../../../tachy-aware/crates/tachy-aware-core", optional = true, features = ["signed"] }
 serde = { version = "1.0", features = ["derive"] }
 tachy-contract-ref = { path = "../../../tachy-common/rs/contract-ref" }
 warp-core = { path = "../../../warp-runtime/crates/warp-core" }
