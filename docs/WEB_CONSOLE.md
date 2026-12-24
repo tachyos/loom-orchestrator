@@ -1,6 +1,6 @@
 # Tachy Web 控制台与模型控制接口设计
 
-> 文内版本 **v0.6**（2026-12-22）。
+> 文内版本 **v0.7**（2026-12-22）。
 > 文档定位：面向 Token 工厂、Agent 工厂、Loom Orchestrator 和 Warp Runtime 的管理、观察、监督与控制面设计。
 > 核心约束：数据安全和计算性能同时保持最高优先级。控制台、模型建议和观测系统不能成为推理数据面的同步依赖。
 
@@ -385,6 +385,12 @@ ModelAdvice
 
 每条链路使用统一的 `trace_id`、`run_id`、`run_epoch`、`command_id` 和 `proposal_id`。模型调用、工具调用和 Agent 运行可以采用生成式 AI 观测语义作为补充，但敏感正文只保存受控引用。[OpenTelemetry GenAI Events](https://github.com/open-telemetry/semantic-conventions/blob/main/docs/gen-ai/gen-ai-events.md)
 
+### 7.1 Token 工厂先展示哪些调度依据（D-E41）
+
+从[运营工作台](https://github.com/tachyos/tachy-console/blob/main/docs/TOKEN_FACTORY_OPERATIONS.md)选定同一业务请求，按当时的 Cell 授权、候选组、排队、备数、估计时效和领取回执解释派发。点开失败尝试，仍能看见旧占用和未清账，再回到最终确认的一份结果。允许只读重放原有规则和[增量估计](SCHEDULING.md)的差异。试算无权签发新动作。
+
+运营侧持有完整成本和成交条件。Loom 按范围交出必要的归因依据，模型工具默认不能查看采购和客户明细。旧版评分只在原时窗内复查。价格变化不得改写旧候选或授权。
+
 ## 8. 开发阶段
 
 下列 C0 起的条目保留本仓的初始划分。跨仓实施和验收按 [Console 开发计划 §8](https://github.com/tachyos/tachy-console/blob/main/docs/DEV_PLAN.md)与 [Loom 开发计划](DEV_PLAN.md)衔接。先交带归属的只读投影，再接预览、审批、执行和核销。
@@ -478,6 +484,7 @@ ModelAdvice
 
 ## 更改记录
 
+- v0.7（2026-12-22）　将 Token 工厂的单次调度解释、失败归属和价格隔离接到 Console。
 - v0.6（2026-12-22）　明确 Loom 向 Console 提供的服务容量、任务尝试与排空预览事实，衔接现行控制台计划。
 - v0.5（2026-12-20）：对齐双人批准、租户内幂等和 Console 多租户管理交付范围。
 

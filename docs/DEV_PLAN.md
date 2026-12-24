@@ -1,12 +1,12 @@
-# Loom 分层准入与双工厂开发计划
+# Loom 分层准入与 Token 工厂开发计划
 
-> 文内版本 **v0.3**（2026-12-22）。
+> 文内版本 **v0.7**（2026-12-24）。
 
 **数据安全和性能两手都要抓，两手都要硬，数据安全和性能在我们的生态系统中永远都是第一位重要的。**
 
 按生态纪律 D-E38，数据安全与计算正确性是计算的基本前提。Tachy 相对同类系统的竞争优势，只能由同等约束下可复现的端到端性能和计算效率净收益证明。
 
-本计划补充[架构](ARCHITECTURE.md)和[调度控制律](SCHEDULING.md)，承接 [生态备忘录](https://github.com/tachyos/tachy-ecosystem/blob/main/docs/memo/INFERENCE_CORRECTNESS_AND_TENANCY/INFERENCE_CORRECTNESS_AND_TENANCY_MEMO.md)和[联合计划](https://github.com/tachyos/tachy-ecosystem/blob/main/docs/memo/AI_FACTORY_RUNTIME_ORCHESTRATION/JOINT_DEVELOPMENT_PLAN.md) 的 A 线。已有本机参考切片，下列联合能力仍待验收。沿用现有开发与端口规范。
+本计划补充[架构](ARCHITECTURE.md)和[调度控制律](SCHEDULING.md)，承接 [生态备忘录](https://github.com/tachyos/tachy-ecosystem/blob/main/docs/memo/20261220_001_INFERENCE_CORRECTNESS_AND_TENANCY/INFERENCE_CORRECTNESS_AND_TENANCY_MEMO.md)和[联合计划](https://github.com/tachyos/tachy-ecosystem/blob/main/docs/memo/20261216_001_AI_FACTORY_RUNTIME_ORCHESTRATION/JOINT_DEVELOPMENT_PLAN.md) 的 A 线。已有本机参考切片，下列联合能力仍待验收。沿用现有开发与端口规范。
 
 | 步骤 | 交付和代码入口 | 验收与拒绝路径 |
 |---|---|---|
@@ -29,10 +29,34 @@
 |---|---|---|
 | L1、L3 先验算 | 接 Infer 的布局清单和有界份额。以四机与八机候选生成冲突集合，保留设备、共享出口及故障域 | 总量够但跨域拼组、单 rank 溢出、重复设备都不计容量。用八节点穷举对照候选生成与贪心选择 |
 | L2、L3 再接组决定 | 分开 Cell 任期、组代次和 RunEpoch。联调 Warp 按原尝试记录预留、决定、开放、停发与回收 | 提交前后各断一次，查询结果未知则不重发。缺任一成员零新增激活。旧回执迟到、两端争一个槽、缩额时逐维守恒 |
-| L4、L5 接两类请求 | 先跑受限本地路径，再以 CT1 的真实可见性和 Aware 的有界候选替换模拟。记录阶段最早可用槽、数据可用、实际开工和完成 | 相同部署服务多个 Run 时不重复扣权重。阻塞任务回填不侵占承诺。Agent 暂停后核实旧意图，Token 换代后无重复发布 |
+| L4、L5 先接 Token 请求 | 先跑受限本地路径，再以 CT1 的真实可见性和 Aware 的有界候选替换模拟。记录阶段最早可用槽、数据可用、实际开工和完成 | 相同部署服务多个 Run 时不重复扣权重。阻塞任务回填不侵占承诺。Agent 暂停后核实旧意图，Token 换代后无重复发布 |
 | L6 评估后启用 | 固定租户份额和到达轨迹，复用同批候选，分开验证提前准备与精细选址 | 同时报等待、热路径耗时、误拒、废弃字节和每设备小时合格产出。逐项关闭后可恢复原调度与原账 |
 
 按[调度设计 §6.1](SCHEDULING.md)将学习策略作为独立可选对照，先完成规则与分位数基线。第一批只用固定时钟与合成事件。下一批重启独立进程，证明旧权威失效和决定可查，再申请真实设备交接。
+
+## 首批交给 Console 的 Token 证据
+
+优先安排以下开发与测试。Agent 新增工具排程后置，保留暂停、恢复、未知副作用与跨租户回归。按[核算样例](https://github.com/tachyos/tachy-ecosystem/blob/main/docs/TOKEN_FACTORY_ACCOUNTING.md)和原 CT 轨迹分别审核。
+
+| 页面 | 写集和交接 | 反例及出口 |
+|---|---|---|
+| C43 · L2–L5 | 从 `crates/loom-core/src/deployment.rs`、`quota.rs`、`facts.rs` 关联原 Run、部署修订、权重份额、排队和实际领取。接 Infer 的模型证据与 Warp 的尝试 | TF-04、10。一次失败后另组交付，保留两笔真实消耗。质量跨窗到达只调整原结果，不重扣额度 |
+| C44–C45 · L3–L5 | 用 `quota/progress.rs` 与执行适配器核对共享批次、停发和旧租约清理。给 Control 交代次和覆盖范围 | TF-03、05、06。只重放一个旧回执不能增加产量或释放新租约。缺权重不得用局部请求重算全局费用 |
+| C47 · L6 | 依[调度设计 §4.2](SCHEDULING.md)先保存原决策，再离线排序，最后依原审核做逐租户对照 | TF-12。价目改版不改变准入。估计过期、机会冲突和受保护租户退化均能关闭增量排序并查回原决定 |
+
+## 先缩小决策范围，再比较新目标（D-E42）
+
+以[现行 F 与首词元旁路](SCHEDULING.md)为界，按[联合计划 §1.4](https://github.com/tachyos/tachy-ecosystem/blob/main/docs/CELL_SERVICE_DEVELOPMENT_PLAN.md)给 Console 交付以下三步。C43、C44 先保留原 F 的开工判据，C45 展示增量代价，C47 才评实机。
+
+1. **CELL-02、CELL-05。** 按同一代部署清单核对推理实例。先回放两个独立模型、一个内部分工模型、独立且可配对的两个阶段。第八卡失联后分别核对可接实例与完整路径。保留原组标识，多入口和共用解码能力不重复计数。
+2. **CELL-06、CELL-07。** 固定当前索引与中选明细的输出。消费 Infer 的依赖和有效范围、数据供给与 Warp 接收条件。先核实时点、授权、额度、代次与公平。用[首词元反例](https://github.com/tachyos/tachy-ecosystem/blob/main/docs/memo/20261223_002_COMPUTE_BEFORE_SCHEDULING/README.md)把两种目标分别与其完整比较结果核对。相等时按本目标的次序打平，缺可证下界则遍历有限合法候选。变异旧供给、撤权、共槽、首词元由预填充端产生等条件，保证不沿用失效判据。旁路不领取份额。
+3. **CELL-11。** 同输入分别核实摘要维护与失效成本、派发 CPU 和尾延迟、因候选截断错过的合法选择、未用准备及租户影响。先逐项再组合，按交付和成本判定负载适用域。域外停用经济偏好。原路径未获授权则拒绝，不能靠降级越权。
+
+## 四机计算 Cell 交接
+
+本机已核对整组预约、逐机准备、同一决定重放、重启停发、释放及更高代次替换。单机丢失时四副本剩三份候选，跨四机的一份实例全部停发。日志路径由本机单写者控制，在线请求不逐笔落部署日志。最后一个槽位只由已选实例占用。Console 在调度分析里分别显示原选择、首词元旁路和当前条件。
+
+下一轮接真实的授权候选与逐节点阶段回执，按实例代次、进程和许可核实失联恢复。先做旧主晚到、同一请求重试、读者未退出和目标换代，再保留实机预计偏差与尾延迟。模型和准备证据缺失时不放大候选。保持 [CELL §1.5](../../tachy-ecosystem/docs/CELL_SERVICE_DEVELOPMENT_PLAN.md) 的验收顺序。
 
 ## 性能验收与交付边界
 
@@ -40,7 +64,15 @@ L6 按[架构 §1.4](ARCHITECTURE.md)选取等价的现有调度组合，同时�
 
 ## 更改记录
 
+- v0.7（2026-12-24）　记录四机本地日志、重启停发与派发旁路的验收和下一步。
+- v0.6（2026-12-23）　将 D-E42 分解为实例计数、F 基线、首词元旁路和按负载可撤回的对照。
+- v0.5（2026-12-23）　更新工厂联合计划以及推理正确性与租户治理的链接。
+- v0.4（2026-12-22）　L2–L6 优先交付 Token 尝试核销、故障重放及边际估计失效对照。
 - v0.3（2026-12-22）　修正分域提交与推理选路的代码入口，拆分布局、整组恢复、轻量派发和收益验证。
 - v0.2（2026-12-20）：按 D-E38 补充 L6 现有调度组合对照、分租户核算与停用条件。
 
 - v0.1（2026-12-20）：建立租户提交、分层额度、执行重验、结算和双工厂测试工作项。
+
+## 跨组件消息标准 v1
+
+本仓的发布和消费消息遵循生态的 [MESSAGE_PROTOCOL_V1](https://github.com/tachyos/tachy-ecosystem/blob/main/docs/memo/20261223_003_RTX_6000D_TOKEN_FACTORY/MESSAGE_PROTOCOL_V1.md)。Loom 发布整组候选、deployment、model、instance、scope、source.kind、source_revision、generation、observed_at_ms 和 expires_at_ms，并消费 Infer 与 Warp 的 readiness 事实。generation、scope 和 source_revision 任一不匹配时拒绝派发，过期事实不能通过刷新时间续期。旁路预计只供对照，不签发执行或复用许可。未知状态保留 reason code，不用演示数据补齐。
